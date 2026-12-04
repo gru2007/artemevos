@@ -3,6 +3,10 @@ name: Build artemevOS
 on:
   push:
     branches: [main, testing]
+    # README and screenshots don't go into the image: don't rebuild for them
+    paths-ignore:
+      - "README*.md"
+      - "docs/screenshots/**"
   workflow_dispatch:
 
 env:

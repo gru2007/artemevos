@@ -14,6 +14,18 @@ Pick one of three modes on the start screen with a gamepad — **no password**:
 | 🖥 Desktop | GNOME (Wayland) |
 | 📺 Android TV | Waydroid with an Android TV 16 image, fullscreen |
 
+## Screenshots
+
+![Mode picker](docs/screenshots/picker.jpg)
+
+| Gamepad connected, "Windows" button | Desktop (GNOME) |
+|---|---|
+| ![Mode picker with a gamepad](docs/screenshots/picker-gamepad.jpg) | ![GNOME](docs/screenshots/gnome.jpg) |
+
+Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
+
+![Cards layout](docs/screenshots/picker-cards.jpg)
+
 ## Features
 
 - **Mode picker** (greetd + a custom pygame greeter) with an animated wallpaper

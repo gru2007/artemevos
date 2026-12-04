@@ -14,6 +14,18 @@
 | 🖥 Рабочий стол | GNOME (Wayland) |
 | 📺 Android TV | Waydroid с образом Android TV 16 во весь экран |
 
+## Скриншоты
+
+![Экран выбора режима](docs/screenshots/picker.jpg)
+
+| Геймпад подключён, кнопка «Windows» | Рабочий стол (GNOME) |
+|---|---|
+| ![Экран выбора с геймпадом](docs/screenshots/picker-gamepad.jpg) | ![GNOME](docs/screenshots/gnome.jpg) |
+
+Нужен вид попроще — `layout = cards` в `/etc/artemevos/greeter.conf`:
+
+![Вид «карточки»](docs/screenshots/picker-cards.jpg)
+
 ## Особенности
 
 - **Экран выбора режима** (greetd + свой экран на pygame) с анимированными обоями
