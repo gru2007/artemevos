@@ -1,0 +1,35 @@
+# Live wallpaper for GNOME (was installed on the old CachyOS as gnome-shell-extension-hanabi-git).
+# The AUR -git PKGBUILD lacks the TypeScript step (npm install && npm run build) that upstream
+# now needs, so this is a fixed copy pinned to a commit.
+pkgname=gnome-shell-extension-hanabi
+_commit=5cf194f6601167af20d9ad69564d76d52f24d734
+pkgver=r0.5cf194f
+pkgrel=1
+pkgdesc='Live Wallpaper for GNOME'
+arch=(any)
+url=https://github.com/jeffshee/gnome-ext-hanabi
+license=(GPL-3.0-or-later)
+makedepends=(git meson npm)
+depends=(gnome-shell gjs gst-plugins-bad gst-plugins-base gst-plugins-good gstreamer gtk4 libadwaita)
+optdepends=('gst-libav: mp4 playback' 'gst-plugin-va: hardware decoding')
+provides=(gnome-shell-extension-hanabi-git)
+conflicts=(gnome-shell-extension-hanabi-git)
+source=("gnome-ext-hanabi::git+${url}#commit=${_commit}")
+b2sums=('SKIP')
+
+pkgver() {
+	cd gnome-ext-hanabi
+	printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+	cd gnome-ext-hanabi
+	npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+	npm run build
+	cd ..
+	arch-meson gnome-ext-hanabi build
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install -C build
+}

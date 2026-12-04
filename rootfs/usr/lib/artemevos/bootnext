@@ -1,0 +1,7 @@
+#!/bin/bash
+# Set a one-shot EFI boot entry (BootNext). Called by the greeter via sudo.
+set -eu
+num="${1:-}"
+[[ "$num" =~ ^[0-9A-Fa-f]{4}$ ]] || { echo "invalid boot entry" >&2; exit 2; }
+efibootmgr | grep -qi "^Boot${num}" || { echo "no such boot entry" >&2; exit 3; }
+exec efibootmgr --bootnext "$num" >/dev/null

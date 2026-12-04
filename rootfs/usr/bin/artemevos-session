@@ -1,0 +1,57 @@
+#!/bin/bash
+# Switch mode from inside a running session — or from SSH / a TTY.
+#   artemevos-session gamescope|gnome|waydroid   -> end the running mode and start that one
+#   artemevos-session menu                        -> end the running mode and show the mode picker
+set -u
+target="${1:-}"
+case "$target" in
+	gamescope|gnome|waydroid|menu) ;;
+	*) echo "usage: $(basename "$0") gamescope|gnome|waydroid|menu" >&2; exit 1 ;;
+esac
+
+echo "$target" > /run/artemevos/next-session 2>/dev/null || true
+
+# The graphical session of this user on seat0 (the one greetd started).
+graphical_session() {
+	local s
+	for s in $(loginctl show-user "$(id -un)" -p Sessions --value 2>/dev/null); do
+		if [ "$(loginctl show-session "$s" -p Seat --value 2>/dev/null)" = seat0 ] &&
+			[ "$(loginctl show-session "$s" -p Class --value 2>/dev/null)" = user ]; then
+			echo "$s"
+			return
+		fi
+	done
+}
+
+desktop="${XDG_CURRENT_DESKTOP:-}"
+sid="${XDG_SESSION_ID:-}"
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+	# called from SSH or a text console: act on the session that is on screen
+	sid=$(graphical_session)
+	[ -n "$sid" ] || { echo "no running mode on screen"; exit 0; }
+	if pgrep -u "$(id -u)" -x gamescope >/dev/null || pgrep -u "$(id -u)" -x gamescope-wl >/dev/null; then
+		desktop=gamescope
+	elif pgrep -u "$(id -u)" -x gnome-shell >/dev/null; then
+		desktop=GNOME
+	else
+		desktop=other
+	fi
+fi
+
+case "$desktop" in
+	gamescope)
+		steam -shutdown >/dev/null 2>&1 &
+		sleep 2
+		systemctl --user stop gamescope-session.target 2>/dev/null || loginctl terminate-session "$sid"
+		;;
+	*GNOME*)
+		if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+			gnome-session-quit --logout --no-prompt || loginctl terminate-session "$sid"
+		else
+			loginctl terminate-session "$sid"
+		fi
+		;;
+	*)
+		loginctl terminate-session "$sid"
+		;;
+esac

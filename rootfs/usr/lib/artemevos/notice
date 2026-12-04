@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Fullscreen message (used inside cage). Closes on any key/button or after 20 s."""
+import os
+import subprocess
+import sys
+import time
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+import pygame
+
+
+def font(bold, size):
+    try:
+        path = subprocess.run(["fc-match", "-f", "%{file}", "Noto Sans:bold" if bold else "Noto Sans"],
+                              capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        path = None
+    return pygame.font.Font(path if path and os.path.exists(path) else None, size)
+
+
+def wrap(f, text, width):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if f.size(t)[0] > width and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def main():
+    title = sys.argv[1] if len(sys.argv) > 1 else ""
+    body = sys.argv[2] if len(sys.argv) > 2 else ""
+    pygame.display.init(); pygame.font.init(); pygame.joystick.init()
+    scr = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+    w, h = scr.get_size()
+    k = h / 1080
+    ft, fb = font(True, int(56 * k)), font(False, int(30 * k))
+    sticks = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
+    end = time.time() + 20
+    while time.time() < end:
+        for ev in pygame.event.get():
+            if ev.type in (pygame.KEYDOWN, pygame.JOYBUTTONDOWN, pygame.MOUSEBUTTONDOWN, pygame.QUIT):
+                return 0
+            if ev.type == pygame.JOYDEVICEADDED:
+                sticks.append(pygame.joystick.Joystick(ev.device_index))
+        scr.fill((17, 17, 27))
+        img = ft.render(title, True, (230, 233, 245))
+        scr.blit(img, img.get_rect(center=(w // 2, h // 2 - int(80 * k))))
+        for i, line in enumerate(wrap(fb, body, int(w * 0.6))):
+            img = fb.render(line, True, (150, 155, 180))
+            scr.blit(img, img.get_rect(center=(w // 2, h // 2 + i * int(44 * k))))
+        pygame.display.flip()
+        pygame.time.wait(50)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

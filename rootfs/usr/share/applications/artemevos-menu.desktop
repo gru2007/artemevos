@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Choose Mode
+Name[ru]=Выбор режима
+Comment=Log out to the artemevOS mode picker
+Comment[ru]=Выйти к экрану выбора режима
+Exec=artemevos-session menu
+Icon=system-switch-user
+Categories=System;

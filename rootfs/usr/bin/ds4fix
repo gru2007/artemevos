@@ -1,0 +1,4 @@
+#!/bin/bash
+# Make gamepads visible to Android (Waydroid). Runs automatically when the
+# Android TV mode starts; run it by hand if a pad still is not seen.
+exec sudo -n /usr/lib/artemevos/gamepad-retrigger "$@"

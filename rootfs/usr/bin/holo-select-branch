@@ -1,0 +1,27 @@
+#!/bin/bash
+# Update channel selection for Steam (steamos-select-branch / holo-select-branch).
+#   -c  print current channel     -l  list channels     <channel>  switch
+set -eu
+SOURCE_FILE=/frzr_root/source
+REPO=$(cat /usr/share/artemevos/image-repo 2>/dev/null || echo artemevos/artemevos)
+CHANNELS=(stable testing)
+
+current() {
+	local src
+	src=$(head -1 "$SOURCE_FILE" 2>/dev/null || true)
+	src=${src##*:}
+	echo "${src:-$(cat /usr/share/artemevos/default-channel 2>/dev/null || echo stable)}"
+}
+
+case "${1:-}" in
+	-c) current ;;
+	-l) printf '%s\n' "${CHANNELS[@]}" ;;
+	stable|testing|rel|beta|main)
+		ch=$1
+		[ "$ch" = rel ] && ch=stable
+		[ "$ch" = beta ] || [ "$ch" = main ] && ch=testing
+		if [ "$EUID" -ne 0 ]; then exec pkexec /usr/bin/holo-select-branch "$@"; fi
+		echo "${REPO}:${ch}" > "$SOURCE_FILE"
+		;;
+	*) echo "usage: steamos-select-branch -c|-l|stable|testing" >&2; exit 1 ;;
+esac

@@ -1,0 +1,112 @@
+# artemevOS
+
+**English** · [Русский](README.ru.md)
+
+An immutable gaming OS based on **CachyOS** and built the
+[ChimeraOS](https://github.com/ChimeraOS/chimeraos) way: the root is a read-only btrfs subvolume,
+and updates are atomic images pulled from `ghcr.io` by [frzr](https://github.com/ChimeraOS/frzr).
+
+Pick one of three modes on the start screen with a gamepad — **no password**:
+
+| Mode | What runs |
+|---|---|
+| 🎮 Game mode | Steam Big Picture in Gamescope (CachyOS's SteamOS session) |
+| 🖥 Desktop | GNOME (Wayland) |
+| 📺 Android TV | Waydroid with an Android TV 16 image, fullscreen |
+
+## Features
+
+- **Mode picker** (greetd + a custom pygame greeter) with an animated wallpaper
+  (sddm-astronaut "hyprland_kath" theme). Works with a gamepad, keyboard or mouse and remembers
+  the last mode. Reboot, power off and **"Windows"** buttons — the last one reboots straight
+  into another OS via EFI `BootNext`, skipping the boot menu.
+- **Bluetooth gamepads on the login screen.** While the picker is open, `artemevos-btpair`
+  pairs, trusts and connects **gamepads only** (Xbox, DualShock/DualSense, Switch Pro, 8BitDo…).
+  Just put the pad into pairing mode.
+- **SteamOS-style mode switching.** "Switch to Desktop" in Steam opens GNOME; the "Game mode"
+  icon in GNOME goes back to Steam. In Android TV hold **Select + Start** for 2 s to leave.
+  Gamepads are re-announced to Android automatically (`ds4fix`).
+- **From SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
+  **OS updates from inside Steam** (Settings → System) go through frzr, including the
+  stable/testing channel switch.
+- **CachyOS:** `linux-cachyos` kernel (x86-64-v3), `cachyos-settings`, ananicy-cpp,
+  proton-cachyos, GameMode, MangoHud, lsfg-vk, **LACT** for GPU overclocking and undervolting.
+- **One-step rollback:** the previous version stays in the boot menu (hold Space while booting).
+- **Live testing:** `artemevos-unlock` makes the root writable; `pacman` and `yay` work until
+  the next update brings back a clean image.
+- **SSH** with password or key; `ufw` blocks incoming traffic except SSH, mDNS, Steam Remote
+  Play and KDE Connect.
+- `/home`, `/var` and your `/etc` changes survive updates.
+- Also included: Decky Loader, cloudflared, mihomo / Koala Clash, playit, Hanabi (GNOME live
+  wallpaper), SteamTinkerLaunch, AntiMicroX, Docker, distrobox, Flatpak/Flathub.
+
+## Documentation
+
+The full docs are in Russian: [docs/](docs/README.md) — installation, modes and gamepads,
+updates and rollback, apps, GPU (LACT), network and services, troubleshooting, building.
+On an installed system they are in `/usr/share/artemevos/docs`.
+
+## Installation
+
+1. Download the ISO from [Releases](../../releases) and write it to a USB stick
+   (`sudo dd if=artemevos-*.iso of=/dev/sdX bs=4M status=progress`, Ventoy or Fedora Media Writer).
+2. Boot it in **UEFI** mode (Secure Boot off).
+3. The installer asks for network, target disk (**it will be wiped**), a password (for `sudo`
+   and SSH) and, optionally, a GitHub login to import SSH keys from.
+4. After the reboot you land on the mode picker.
+
+Requirements: UEFI, an x86-64-v3 CPU (Intel Haswell / AMD Zen or newer), a 60 GB+ disk.
+
+## Everyday use
+
+| Task | How |
+|---|---|
+| Update the system | Steam → Settings → System, or `sudo artemevos-update` |
+| Automatic updates | `frzr-autoupdate.timer` daily; the new version starts on next boot |
+| Roll back | hold Space while booting → "… (previous)" |
+| Install an app | GNOME Software / `flatpak install`; long-lived dev tools and AUR → `distrobox` |
+| Try a package live | `artemevos-unlock`, then `sudo pacman -S` / `yay -S` (until the next update) |
+| Mode picker from GNOME | "Mode picker" icon or `artemevos-session menu` |
+| Configure the picker | `/etc/artemevos/greeter.conf` |
+| Pad not seen in Android | `ds4fix` |
+
+## Building
+
+### GitHub Actions
+
+A push to `main` runs `.github/workflows/build.yml`: tests, packages, system image and ISO.
+The image is pushed to `ghcr.io/<owner>/<repo>:<version>` and tagged `stable` (the `testing`
+branch → `testing`), and a Release with the ISO is created.
+
+**Once, after the first build:** GitHub → Packages → `artemevos` → Package settings →
+Change visibility → **Public**. Otherwise frzr can't download updates without logging in.
+
+### Locally (Linux + Docker/Podman, x86-64-v3 CPU)
+
+```bash
+IMAGE_REPO=<owner>/<repo> ./build-local.sh          # packages + image + ISO → ./output
+./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO with the image inside (offline install)
+python3 tests/test_greeter.py && python3 tests/test_btpair.py
+tests/qemu-install-test.sh output/artemevos-*.iso     # install + boot in QEMU (KVM + OVMF)
+```
+
+## Repository layout
+
+```
+manifest          version, packages, AUR, services, post-install hook
+Dockerfile        build container (cachyos-v3)
+build-image.sh    pacstrap → chroot → btrfs send → .img.tar.xz (frzr format)
+build-local.sh    local build wrapper
+pkgs/             own PKGBUILDs: frzr, oras-bin, koala-clash-bin, hanabi
+aur-pkgs/         AUR package builds (playit, mihomo, SteamTinkerLaunch, yay)
+rootfs/           files layered over the system (picker, btpair, sessions, services, settings)
+installer/        archiso + install wizard
+docs/             documentation (Russian)
+tests/            picker and btpair tests, QEMU install test
+```
+
+## Credits
+
+[ChimeraOS](https://github.com/ChimeraOS) (frzr, build layout), [CachyOS](https://cachyos.org),
+[Vanilla OS](https://github.com/Vanilla-OS) (settings ideas), [waydroid-atv](https://github.com/waydroid-atv),
+[sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (picker wallpaper and font, GPL-3.0).

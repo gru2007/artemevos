@@ -1,0 +1,23 @@
+#!/bin/bash
+# Make the running system writable to try something live (pacman -S, yay -S, editing /usr ...).
+# Everything done this way is TEMPORARY: the next system update replaces it with a clean image.
+# When it works, add the package to `manifest` (PACKAGES / AUR_PACKAGES) and publish an update.
+set -e
+if [ "$EUID" -ne 0 ]; then exec sudo "$0" "$@"; fi
+dep=$(frzr-release)
+marker=/var/lib/pacman/.artemevos-deployment
+# /var survives updates: a pacman database left from an older unlocked deployment
+# would describe the wrong system, so start from this image's database.
+if [ -d /var/lib/pacman/local ] && [ "$(cat "$marker" 2>/dev/null)" != "$dep" ]; then
+	rm -rf /var/lib/pacman/local
+fi
+frzr-unlock
+echo "$dep" > "$marker"
+cat <<MSG
+
+Система $dep разблокирована: корень доступен на запись.
+  sudo pacman -S <пакет>     — пакет из репозиториев
+  yay -S <пакет>             — пакет из AUR
+Изменения пропадут при следующем обновлении системы. Чтобы оставить пакет насовсем,
+добавьте его в manifest (PACKAGES или AUR_PACKAGES) и выпустите обновление.
+MSG

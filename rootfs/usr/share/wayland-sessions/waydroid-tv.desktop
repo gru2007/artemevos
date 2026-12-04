@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Android TV (Waydroid)
+Comment=Fullscreen Android TV session
+Exec=/usr/lib/artemevos/session waydroid
+Type=Application
+DesktopNames=Waydroid

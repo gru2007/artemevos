@@ -1,0 +1,28 @@
+#!/bin/bash
+# Steam's system update hook (steamos-update / holo-update) backed by frzr.
+# The Steam client calls it as:
+#   --supports-duplicate-detection          -> nothing to do (exit 0)
+#   [--enable-duplicate-detection] check    -> exit 0 = update available, 7 = up to date
+#   [--enable-duplicate-detection]          -> download + deploy, printing NN% progress
+set -u
+check=0
+for a in "$@"; do
+	case "$a" in
+		--supports-duplicate-detection) [ $# -eq 1 ] && exit 0 ;;
+		check) check=1 ;;
+	esac
+done
+
+if [ "$EUID" -ne 0 ]; then
+	exec pkexec /usr/bin/holo-update "$@"
+fi
+
+if ! frzr-release >/dev/null 2>&1; then
+	echo "Not running a frzr deployment" >&2
+	exit 7
+fi
+
+if [ $check -eq 1 ]; then
+	exec frzr-deploy --check
+fi
+exec frzr-deploy --steam-progress

@@ -1,0 +1,286 @@
+#! /bin/bash
+# artemevOS image manifest — sourced by build-image.sh, the CI workflow and the installer build.
+# Everything that defines *what* goes into the image lives here.
+
+export VERSION="1"
+export SYSTEM_DESC="artemevOS"
+export SYSTEM_NAME="artemevos"
+export USERNAME="ruslan"
+export SIZE="20000MB"
+export WEBSITE="https://github.com/${GITHUB_REPOSITORY:-artemevos/artemevos}"
+export DOCUMENTATION_URL="${WEBSITE}#readme"
+export BUG_REPORT_URL="${WEBSITE}/issues"
+
+# OCI repository frzr pulls updates from: ghcr.io/<owner>/<repo>:<channel>
+# CI derives it from the GitHub repository; for local builds export IMAGE_REPO yourself.
+_repo_default="$(echo "${GITHUB_REPOSITORY:-artemevos/artemevos}" | tr '[:upper:]' '[:lower:]')"
+export IMAGE_REPO="${IMAGE_REPO:-${_repo_default}}"
+export DEFAULT_CHANNEL="stable"
+
+export HOSTNAME_DEFAULT="artemevos"
+export TIMEZONE="Asia/Vladivostok"
+export LOCALES="en_US.UTF-8 ru_RU.UTF-8"
+export LANG_DEFAULT="ru_RU.UTF-8"
+
+# CachyOS kernel (BORE scheduler, x86-64-v3 build). Comes from the CachyOS repos.
+export KERNEL_PACKAGE="linux-cachyos"
+
+# ---------------------------------------------------------------------------
+# Packages from the CachyOS / Arch repositories
+# ---------------------------------------------------------------------------
+export PACKAGES="\
+	accountsservice \
+	antimicrox \
+	avahi \
+	alsa-firmware \
+	alsa-utils \
+	android-tools \
+	amd-ucode \
+	amdgpu_top \
+	ananicy-cpp \
+	bash-completion \
+	bluez \
+	bluez-utils \
+	bluez-hid2hci \
+	btop \
+	btrfs-progs \
+	cachyos-ananicy-rules \
+	cachyos-gaming-meta \
+	cachyos-gaming-applications \
+	cachyos-settings \
+	cachyos-wallpapers \
+	cachyos-fish-config \
+	cage \
+	chromium \
+	cloudflared \
+	cpupower \
+	distrobox \
+	docker \
+	docker-compose \
+	dmidecode \
+	dosfstools \
+	efibootmgr \
+	ethtool \
+	evtest \
+	exfatprogs \
+	expect \
+	extension-manager \
+	fastfetch \
+	ffmpeg \
+	ffmpegthumbnailer \
+	file-roller \
+	fish \
+	flatpak \
+	fwupd \
+	gamescope \
+	gamescope-session-cachyos \
+	git \
+	gnome-backgrounds \
+	gnome-calculator \
+	gnome-console \
+	gnome-control-center \
+	gnome-disk-utility \
+	gnome-keyring \
+	gnome-menus \
+	gnome-session \
+	gnome-settings-daemon \
+	gnome-shell \
+	gnome-software \
+	gnome-system-monitor \
+	gnome-text-editor \
+	gnome-tweaks \
+	gnome-user-share \
+	gparted \
+	baobab \
+	base-devel \
+	greetd \
+	greetd-tuigreet \
+	gst-libav \
+	gst-plugin-pipewire \
+	gst-plugin-va \
+	gst-plugins-bad \
+	gst-plugins-ugly \
+	gvfs \
+	gvfs-afc \
+	gvfs-mtp \
+	gvfs-nfs \
+	gvfs-smb \
+	htop \
+	intel-ucode \
+	jq \
+	kconfig \
+	lact \
+	less \
+	lib32-mangohud \
+	lib32-mesa \
+	lib32-opencl-mesa \
+	lib32-vulkan-radeon \
+	libva-utils \
+	linux-firmware \
+	lm_sensors \
+	loupe \
+	lsfg-vk \
+	man-db \
+	mangohud \
+	mesa \
+	mesa-utils \
+	micro \
+	modemmanager \
+	nano \
+	nautilus \
+	ncdu \
+	networkmanager \
+	networkmanager-openvpn \
+	nfs-utils \
+	noto-fonts \
+	noto-fonts-cjk \
+	noto-fonts-emoji \
+	nss-mdns \
+	opencl-mesa \
+	ntfs-3g \
+	openssh \
+	p7zip \
+	papers \
+	parted \
+	pavucontrol \
+	pipewire \
+	pipewire-alsa \
+	pipewire-jack \
+	pipewire-pulse \
+	plymouth \
+	podman \
+	power-profiles-daemon \
+	pv \
+	python \
+	python-dbus-next \
+	python-evdev \
+	python-pygame \
+	python-pyudev \
+	qt6-wayland \
+	remmina \
+	ripgrep \
+	rsync \
+	scx-scheds \
+	showtime \
+	smartmontools \
+	sof-firmware \
+	steam-jupiter-stable \
+	steamos-manager \
+	sudo \
+	sushi \
+	telegram-desktop \
+	tmux \
+	transmission-gtk \
+	ttf-dejavu \
+	ttf-liberation \
+	ttf-meslo-nerd \
+	ufw \
+	unrar \
+	unzip \
+	usb_modeswitch \
+	usbutils \
+	vim \
+	vulkan-radeon \
+	waydroid \
+	wget \
+	which \
+	wireplumber \
+	wireless-regdb \
+	wl-clipboard \
+	xdg-desktop-portal \
+	xdg-desktop-portal-gnome \
+	xdg-user-dirs-gtk \
+	xorg-xwayland \
+	zip \
+	zram-generator \
+"
+
+# Packages built from AUR (see aur-pkgs/). Clone names from aur.archlinux.org.
+export AUR_PACKAGES="\
+	playit-bin \
+	mihomo-bin \
+	steamtinkerlaunch \
+	yay-bin \
+"
+
+# Look of the mode picker: animated wallpaper + pixel font from sddm-astronaut-theme
+# ("hyprland_kath" variant, GPL-3.0). Downloaded at build time, pinned to a commit.
+export GREETER_THEME_URL="https://raw.githubusercontent.com/Keyitdev/sddm-astronaut-theme/abb3163c724935af888ba5ea9ac0c4f22afd8048"
+export GREETER_THEME_FILES="Backgrounds/hyprland_kath.mp4 Backgrounds/hyprland_kath.png Fonts/pixelon.regular.ttf LICENSE"
+
+# Local PKGBUILDs (see pkgs/): frzr, oras-bin, koala-clash-bin, gnome-shell-extension-hanabi (fixed copies of the AUR ones).
+
+export SERVICES="\
+	NetworkManager \
+	avahi-daemon \
+	bluetooth \
+	greetd \
+	sshd \
+	systemd-timesyncd \
+	systemd-resolved \
+	fstrim.timer \
+	ananicy-cpp \
+	lactd \
+	docker.socket \
+	ufw \
+	waydroid-container \
+	playit \
+	frzr-autoupdate.timer \
+	artemevos-btpair \
+	artemevos-firstboot \
+	artemevos-waydroid-init \
+	artemevos-cloudflared \
+	koala-mihomo \
+	plugin_loader \
+"
+
+export USER_SERVICES="\
+	pipewire \
+	pipewire-pulse \
+	wireplumber \
+"
+
+export FILES_TO_DELETE="\
+	/boot/initramfs-linux-fallback.img \
+	/boot/initramfs-${KERNEL_PACKAGE}-fallback.img \
+	/usr/share/doc \
+	/usr/share/gtk-doc \
+	/usr/share/help \
+"
+
+postinstallhook() {
+	# wheel may use sudo (with password)
+	sed -i '/%wheel ALL=(ALL:ALL) ALL/s/^# //g' /etc/sudoers
+
+	# Steam reads DMI info for hardware survey / device detection
+	echo "${USERNAME} ALL=(ALL) NOPASSWD: /usr/bin/dmidecode -t 11" > /etc/sudoers.d/steam
+	chmod 440 /etc/sudoers.d/steam
+
+	# The greeter may set the one-shot EFI boot entry (reboot into Windows etc.)
+	echo "greeter ALL=(root) NOPASSWD: /usr/lib/artemevos/bootnext" > /etc/sudoers.d/artemevos-greeter
+	chmod 440 /etc/sudoers.d/artemevos-greeter
+
+	# ds4fix: re-announce gamepads to Waydroid without a password
+	echo "%artemevos ALL=(root) NOPASSWD: /usr/lib/artemevos/gamepad-retrigger" > /etc/sudoers.d/artemevos-gamepad
+	chmod 440 /etc/sudoers.d/artemevos-gamepad
+
+	# Hide clutter from the GNOME app grid (still launchable)
+	for f in avahi-discover bssh bvnc qv4l2 qvidcap lstopo cmake-gui \
+		 electron* nvtop htop micro vim fish; do
+		for d in /usr/share/applications/${f}.desktop; do
+			[ -f "$d" ] && echo "NoDisplay=true" >> "$d"
+		done
+	done
+
+	# Disable SPDIF/IEC958 so HDMI is more likely picked by default (from ChimeraOS)
+	if [ -f /usr/share/alsa-card-profile/mixer/profile-sets/default.conf ]; then
+		sed -e '/\[Mapping iec958/,+5 s/^/#/' -i /usr/share/alsa-card-profile/mixer/profile-sets/default.conf
+	fi
+
+	# dconf defaults + gschema overrides for GNOME
+	dconf update
+	glib-compile-schemas /usr/share/glib-2.0/schemas
+
+	# Remove compilers / headers for a slimmer image
+	pacman --noconfirm -Rnsdd ${KERNEL_PACKAGE}-headers 2>/dev/null || true
+}

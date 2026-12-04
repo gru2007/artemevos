@@ -1,0 +1,10 @@
+output/
+work/
+*.img
+*.img.tar.xz
+*.iso
+installer/output/
+installer/work/
+tests/authorized_keys
+tests/out/
+vm-test/

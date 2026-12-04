@@ -1,0 +1,104 @@
+name: Build artemevOS
+
+on:
+  push:
+    branches: [main, testing]
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pygame dbus-next
+      - run: python tests/test_greeter.py && python tests/test_btpair.py
+      - run: sudo apt-get install -y shellcheck && shellcheck -S error build-image.sh build-local.sh installer/build-iso.sh installer/airootfs/root/install.sh rootfs/usr/bin/* rootfs/usr/lib/artemevos/session rootfs/usr/lib/artemevos/greeter-session rootfs/usr/lib/artemevos/waydroid-tv-session rootfs/usr/lib/artemevos/gamepad-retrigger rootfs/usr/lib/artemevos/decky-loader rootfs/usr/lib/artemevos/firstboot tests/qemu-install-test.sh && bash -n rootfs/usr/lib/frzr.d/*.migration
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /opt/az /usr/local/share/boost
+          sudo docker image prune -af
+          sudo mkdir -p /mnt/output && sudo chmod 777 /mnt/output
+          df -h / /mnt
+
+      - uses: actions/checkout@v4
+
+      - name: Names
+        id: names
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "sha=$(echo $GITHUB_SHA | cut -c1-7)" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then echo "channel=stable" >> "$GITHUB_OUTPUT"; else echo "channel=testing" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Builder container
+        run: docker build -t artemevos-builder .
+
+      - name: Build local + AUR packages
+        run: |
+          sudo chown -R 1000:1000 pkgs aur-pkgs
+          for d in pkgs/*/; do
+            docker run --rm -v "$PWD":/workdir artemevos-builder su build -c "/workdir/pkgs/build-package.sh ${d%/}"
+          done
+          for p in $(bash -c 'source ./manifest; echo $AUR_PACKAGES'); do
+            docker run --rm -v "$PWD":/workdir artemevos-builder su build -c "/workdir/aur-pkgs/build-aur-package.sh $p"
+          done
+          ls -l pkgs aur-pkgs
+
+      - name: Build system image
+        id: image
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD":/workdir -v /mnt/output:/output -e OUTPUT_DIR=/output \
+            -v "$GITHUB_OUTPUT":"$GITHUB_OUTPUT" -e GITHUB_OUTPUT="$GITHUB_OUTPUT" \
+            -e GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            artemevos-builder /workdir/build-image.sh ${{ steps.names.outputs.sha }}
+
+      - name: Build installer ISO
+        id: iso
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD":/workdir -v /mnt/output:/output -e OUTPUT_DIR=/output \
+            -v "$GITHUB_OUTPUT":"$GITHUB_OUTPUT" -e GITHUB_OUTPUT="$GITHUB_OUTPUT" \
+            -e GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            artemevos-builder /workdir/installer/build-iso.sh
+
+      - uses: oras-project/setup-oras@v1
+
+      - name: Push image to ghcr.io (frzr update source)
+        run: |
+          cd /mnt/output
+          echo "${{ secrets.GITHUB_TOKEN }}" | oras login --username "${{ github.actor }}" --password-stdin $REGISTRY
+          ref="$REGISTRY/${{ steps.names.outputs.repo }}"
+          oras push "$ref:${{ steps.image.outputs.version }}" "${{ steps.image.outputs.image_filename }}"
+          oras tag "$ref:${{ steps.image.outputs.version }}" "${{ steps.names.outputs.channel }}"
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.image.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.image.outputs.display_name }} ${{ steps.image.outputs.display_version }}
+          prerelease: ${{ steps.names.outputs.channel != 'stable' }}
+          fail_on_unmatched_files: true
+          body: |
+            Канал обновлений: `${{ steps.names.outputs.channel }}` — `ghcr.io/${{ steps.names.outputs.repo }}:${{ steps.names.outputs.channel }}`
+            Установщик: запишите ISO на флешку (`dd`, Ventoy, Fedora Media Writer) и загрузитесь в режиме UEFI.
+          files: |
+            /mnt/output/build_info.txt
+            /mnt/output/sha256sum.txt
+            /mnt/output/${{ steps.iso.outputs.iso_file }}
+            /mnt/output/${{ steps.iso.outputs.iso_file }}.sha256

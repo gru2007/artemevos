@@ -1,0 +1,16 @@
+#!/bin/bash
+# Re-announce connected gamepads (udev "add") — the old ds4fix.
+# Android in Waydroid only picks up input devices it sees appear; pads that were
+# connected before the Android session started stay invisible until re-announced.
+set -u
+n=0
+for dev in /sys/class/input/event*; do
+	[ -e "$dev/device/name" ] || continue
+	name=$(cat "$dev/device/name" 2>/dev/null || true)
+	joystick=$(udevadm info -q property -p "$dev" 2>/dev/null | grep -c '^ID_INPUT_JOYSTICK=1') || true
+	if [ "${joystick:-0}" -gt 0 ] || echo "$name" | grep -Eiq 'wireless controller|dualshock|dualsense|sony|xbox|8bitdo|pro controller|gamepad'; then
+		echo "retrigger: ${dev##*/} ($name)"
+		echo add > "$dev/uevent" && n=$((n + 1))
+	fi
+done
+echo "re-announced $n device(s)"

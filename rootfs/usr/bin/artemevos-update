@@ -1,0 +1,12 @@
+#!/bin/bash
+# Manual update from a terminal:  sudo artemevos-update [check]
+set -e
+if [ "$EUID" -ne 0 ]; then exec sudo "$0" "$@"; fi
+echo "Источник обновлений: $(head -1 /frzr_root/source 2>/dev/null || echo '?')"
+echo "Текущая система:     $(frzr-release 2>/dev/null || echo '?')"
+if [ "${1:-}" = check ]; then
+	rc=0; frzr-deploy --check || rc=$?
+	[ $rc -eq 7 ] && echo "Обновлений нет."
+	exit $rc
+fi
+frzr-deploy && echo "Готово — перезагрузитесь, чтобы запустить новую версию."

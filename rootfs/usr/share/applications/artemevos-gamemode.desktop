@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Game Mode
+Name[ru]=Игровой режим
+Comment=Return to Steam (Gamescope)
+Comment[ru]=Вернуться в Steam (Gamescope)
+Exec=artemevos-session gamescope
+Icon=steam
+Categories=Game;

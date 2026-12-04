@@ -1,0 +1,115 @@
+# artemevOS
+
+[English](README.md) · **Русский**
+
+Неизменяемая (immutable) игровая система на базе **CachyOS**, собранная по схеме
+[ChimeraOS](https://github.com/ChimeraOS/chimeraos): корень — read-only btrfs-подтом,
+обновления атомарные через [frzr](https://github.com/ChimeraOS/frzr) из `ghcr.io`.
+
+Три режима выбираются с геймпада на стартовом экране — **без пароля**:
+
+| Режим | Что запускается |
+|---|---|
+| 🎮 Игровой режим | Steam Big Picture в Gamescope (сессия SteamOS от CachyOS) |
+| 🖥 Рабочий стол | GNOME (Wayland) |
+| 📺 Android TV | Waydroid с образом Android TV 16 во весь экран |
+
+## Особенности
+
+- **Экран выбора режима** (greetd + свой экран на pygame) с анимированными обоями
+  (тема sddm-astronaut «hyprland_kath»). Управление геймпадом, клавиатурой или мышью,
+  запоминает последний режим. Кнопки «Перезагрузка», «Выключение» и **«Windows»** —
+  перезагрузка в другую ОС через EFI `BootNext`, без меню загрузчика.
+- **Bluetooth-геймпад на экране входа.** Пока экран выбора открыт, служба `artemevos-btpair`
+  сама сопрягает, доверяет и подключает **только геймпады** (Xbox, DualShock/DualSense,
+  Switch Pro, 8BitDo…). Достаточно зажать кнопку сопряжения на геймпаде.
+- **Переключение режимов как в SteamOS.** «Перейти на рабочий стол» в Steam открывает GNOME,
+  значок «Игровой режим» в GNOME возвращает в Steam. В Android TV зажмите **Select + Start**
+  на 2 секунды, чтобы выйти. Геймпады в Android переподключаются автоматически (`ds4fix`).
+- **Из SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
+  **Обновление системы прямо из Steam** (Настройки → Система) работает через frzr, там же
+  выбор канала stable/testing.
+- **CachyOS:** ядро `linux-cachyos` (x86-64-v3), `cachyos-settings`, ananicy-cpp, proton-cachyos,
+  GameMode, MangoHud, lsfg-vk, **LACT** для разгона и андервольта видеокарты.
+- **Откат в одно действие:** предыдущая версия остаётся в меню загрузки (удерживайте пробел).
+- **Проверка «на живую»:** `artemevos-unlock` делает корень доступным на запись, `pacman`
+  и `yay` работают до следующего обновления.
+- **SSH** по паролю и ключу; `ufw` закрывает входящие, кроме SSH, mDNS, Steam Remote Play
+  и KDE Connect.
+- `/home`, `/var` и изменения `/etc` сохраняются между обновлениями.
+- Также в системе: Decky Loader, cloudflared, mihomo / Koala Clash, playit, Hanabi (живые обои
+  GNOME), SteamTinkerLaunch, AntiMicroX, Docker, distrobox, Flatpak/Flathub.
+
+## Документация
+
+[docs/](docs/README.md) — установка, режимы и геймпады, обновления и откат, приложения,
+видеокарта (LACT), сеть и службы, решение проблем, сборка. На установленной системе — в
+`/usr/share/artemevos/docs`.
+
+## Установка
+
+1. Скачайте ISO из [Releases](../../releases) и запишите на флешку
+   (`sudo dd if=artemevos-*.iso of=/dev/sdX bs=4M status=progress`, Ventoy или Fedora Media Writer).
+2. Загрузитесь с неё в режиме **UEFI** (Secure Boot выключен).
+3. Мастер спросит сеть, диск (**будет полностью стёрт**), пароль (для `sudo` и SSH) и логин GitHub
+   для SSH-ключей.
+4. После перезагрузки — экран выбора режима.
+
+Требования: UEFI, процессор x86-64-v3 (Intel Haswell / AMD Zen и новее), диск от 60 ГБ.
+Что сохранить перед переустановкой — в [docs/install.md](docs/install.md).
+
+## Повседневное
+
+| Задача | Как |
+|---|---|
+| Обновить систему | Steam → Настройки → Система, или `sudo artemevos-update` |
+| Автообновление | `frzr-autoupdate.timer` раз в день; новая версия стартует со следующей загрузки |
+| Откатиться | при загрузке удерживать пробел → «… (previous)» |
+| Поставить приложение | GNOME Software / `flatpak install`; dev-окружение и AUR надолго — в `distrobox` |
+| Проверить пакет «на живую» | `artemevos-unlock`, затем `sudo pacman -S` / `yay -S` (до следующего обновления) |
+| Выбор режима из GNOME | значок «Выбор режима» или `artemevos-session menu` |
+| Настроить экран выбора | `/etc/artemevos/greeter.conf` |
+| Геймпад не виден в Android | `ds4fix` |
+
+## Сборка
+
+### GitHub Actions
+
+Push в `main` — `.github/workflows/build.yml` прогоняет тесты, собирает пакеты, образ системы
+и ISO, публикует образ в `ghcr.io/<owner>/<repo>:<версия>` с тегом `stable` (ветка `testing` →
+тег `testing`) и создаёт Release с ISO.
+
+**Один раз после первой сборки:** GitHub → Packages → `artemevos` → Package settings →
+Change visibility → **Public**. Иначе frzr не сможет скачивать обновления без логина.
+
+### Локально (Linux + Docker/Podman, CPU x86-64-v3)
+
+```bash
+IMAGE_REPO=<owner>/<repo> ./build-local.sh          # пакеты + образ + ISO → ./output
+./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO с образом внутри (офлайн-установка)
+python3 tests/test_greeter.py && python3 tests/test_btpair.py
+tests/qemu-install-test.sh output/artemevos-*.iso     # установка и загрузка в QEMU (KVM + OVMF)
+```
+
+Подробно — [docs/development.md](docs/development.md).
+
+## Устройство репозитория
+
+```
+manifest          версия, пакеты, AUR, службы, postinstall-хук
+Dockerfile        контейнер-сборщик (cachyos-v3)
+build-image.sh    pacstrap → chroot → btrfs send → .img.tar.xz (формат frzr)
+build-local.sh    локальная сборка
+pkgs/             свои PKGBUILD: frzr, oras-bin, koala-clash-bin, hanabi
+aur-pkgs/         сборка пакетов из AUR (playit, mihomo, SteamTinkerLaunch, yay)
+rootfs/           файлы поверх системы (экран выбора, btpair, сессии, службы, настройки)
+installer/        archiso + мастер установки
+docs/             документация
+tests/            тесты экрана выбора и btpair, QEMU-тест установки
+```
+
+## Благодарности
+
+[ChimeraOS](https://github.com/ChimeraOS) (frzr, схема сборки), [CachyOS](https://cachyos.org),
+[Vanilla OS](https://github.com/Vanilla-OS) (идеи настроек), [waydroid-atv](https://github.com/waydroid-atv),
+[sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (обои и шрифт экрана выбора, GPL-3.0).

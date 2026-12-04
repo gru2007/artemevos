@@ -1,0 +1,14 @@
+[Unit]
+Description=artemevOS: first boot setup (firewall, Flathub)
+Wants=network-online.target
+After=network-online.target ufw.service
+ConditionPathExists=!/var/lib/artemevos/firstboot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/artemevos/firstboot
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

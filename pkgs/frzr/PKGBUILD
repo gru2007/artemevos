@@ -1,0 +1,18 @@
+# frzr pinned to an upstream ChimeraOS release, plus the artemevOS defaults.
+pkgname=frzr
+pkgver=0.17.0
+pkgrel=1
+pkgdesc="Deployment and update system for read-only btrfs subvolume based operating systems"
+arch=('any')
+url="https://github.com/ChimeraOS/frzr"
+license=('MIT')
+depends=('btrfs-progs' 'parted' 'libnewt' 'dosfstools' 'jq' 'util-linux' 'expect' 'oras' 'pv' 'efibootmgr')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/ChimeraOS/frzr/archive/$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/frzr-$pkgver"
+  install -Dm755 -t "$pkgdir/usr/bin" frzr-bootstrap frzr-deploy __frzr-deploy frzr-release frzr-unlock frzr-tweaks
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" frzr-autoupdate.service frzr-autoupdate.timer
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

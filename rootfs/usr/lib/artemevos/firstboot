@@ -1,0 +1,21 @@
+#!/bin/bash
+set -eux
+# Firewall: block incoming except SSH/mDNS, allow Waydroid's bridge to route.
+ufw --force reset >/dev/null
+ufw default deny incoming
+ufw default allow outgoing
+ufw default allow routed
+ufw allow 22/tcp comment 'ssh'
+ufw allow 5353/udp comment 'mdns'
+# Steam Remote Play / in-home streaming and LAN game transfers
+ufw allow 27031:27036/udp comment 'steam remote play'
+ufw allow 27036:27037/tcp comment 'steam remote play'
+# GSConnect / KDE Connect
+ufw allow 1714:1764/udp comment 'kdeconnect'
+ufw allow 1714:1764/tcp comment 'kdeconnect'
+ufw allow in on waydroid0
+ufw --force enable
+
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+touch /var/lib/artemevos/firstboot-done

@@ -1,0 +1,19 @@
+# Decky Loader for game mode. Install Decky as usual (it lives in ~/homebrew);
+# this unit starts it on every boot, also after a system update.
+[Unit]
+Description=SteamDeck Plugin Loader (Decky)
+Documentation=file:///usr/share/artemevos/docs/services.md
+After=network.target
+ConditionPathExistsGlob=/home/*/homebrew/services/PluginLoader
+
+[Service]
+Type=simple
+User=root
+Restart=always
+KillMode=process
+TimeoutStopSec=15
+ExecStart=/usr/lib/artemevos/decky-loader
+Environment=LOG_LEVEL=INFO
+
+[Install]
+WantedBy=multi-user.target

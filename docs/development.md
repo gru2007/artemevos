@@ -1,0 +1,95 @@
+# Сборка и разработка
+
+## Как собирается образ
+
+```
+manifest ──► Dockerfile (контейнер на cachyos-v3)
+              │
+              ├─ pkgs/        makepkg: frzr, oras-bin, koala-clash-bin, hanabi (исправленные копии AUR)
+              ├─ aur-pkgs/    makepkg из AUR: playit-bin, mihomo-bin, steamtinkerlaunch, yay-bin
+              │
+              └─ build-image.sh
+                   truncate + mkfs.btrfs → pacstrap → chroot: пакеты, пользователи, службы,
+                   postinstallhook, mkinitcpio → rootfs/ поверх → btrfs send
+                   → artemevos-<версия>.img.tar.xz   (формат frzr)
+                        │
+                        ├─ oras push ghcr.io/<репо>:<версия> + тег канала (CI)
+                        └─ installer/build-iso.sh → artemevos-*.iso (archiso releng + мастер)
+```
+
+## Локально
+
+Нужны Linux, Docker (или Podman с `ENGINE=podman`) и процессор x86-64-v3.
+
+```bash
+IMAGE_REPO=<owner>/<repo> ./build-local.sh          # всё: пакеты + образ + ISO → ./output
+./build-local.sh pkgs                               # только пакеты
+./build-local.sh image                              # только образ
+./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO с вшитым образом
+```
+
+Образ собирается 30–60 минут, нужно около 40 ГБ свободного места.
+
+## Тесты
+
+```bash
+python3 tests/test_greeter.py     # экран выбора: навигация, greetd IPC, видеофон, рендер в tests/out/
+python3 tests/test_btpair.py      # определение геймпадов по Bluetooth-классу / имени
+tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
+tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана запущенной ВМ
+```
+
+Для SSH-проверок в ВМ положите публичный ключ в `tests/authorized_keys` до сборки ISO —
+автоматическая установка добавит его пользователю.
+
+## CI (GitHub Actions)
+
+`.github/workflows/build.yml`:
+
+1. **tests** — тесты экрана выбора и btpair, shellcheck.
+2. **build** — пакеты → образ → ISO → `oras push` в `ghcr.io/<owner>/<repo>` → Release с ISO.
+
+| Ветка | Тег образа |
+|---|---|
+| `main` | `stable` |
+| `testing` | `testing` |
+
+`VERSION` в `manifest` + короткий SHA коммита дают имя версии. В версии нельзя использовать точки:
+frzr берёт имя до первой точки.
+
+**После первой сборки:** GitHub → Packages → `artemevos` → Package settings → Change visibility → **Public**.
+
+## Как добавить…
+
+| Что | Где |
+|---|---|
+| пакет из репозиториев | `PACKAGES` в `manifest` |
+| пакет из AUR | `AUR_PACKAGES` в `manifest` |
+| свой PKGBUILD | `pkgs/<имя>/PKGBUILD` |
+| файл в систему | `rootfs/<путь>` |
+| службу | unit в `rootfs/usr/lib/systemd/system/` + имя в `SERVICES` |
+| параметр ядра | `rootfs/usr/lib/frzr.d/bootconfig.conf` |
+| действие при обновлении | `rootfs/usr/lib/frzr.d/<имя>.migration` с функцией `post_install` |
+| настройку GNOME по умолчанию | `rootfs/etc/dconf/db/local.d/00-artemevos` или `rootfs/usr/share/glib-2.0/schemas/90-artemevos.gschema.override` |
+| sysctl / udev / переменные окружения | `rootfs/usr/lib/sysctl.d/`, `rootfs/usr/lib/udev/rules.d/`, `rootfs/usr/lib/environment.d/` |
+
+## Устройство репозитория
+
+```
+manifest                 версия, пакеты, AUR, службы, postinstall-хук
+Dockerfile               контейнер-сборщик
+build-image.sh           сборка образа frzr
+build-local.sh           обёртка для локальной сборки
+pkgs/  aur-pkgs/         пакеты, которых нет в репозиториях CachyOS
+rootfs/                  файлы поверх системы
+  etc/artemevos/           greeter.conf, waydroid.conf
+  etc/greetd, pam.d        экран выбора без пароля
+  etc/bluetooth            настройки BlueZ для геймпадов
+  usr/lib/artemevos/       greeter, btpair, сессии, Waydroid TV, ds4fix, bootnext
+  usr/bin/                 artemevos-session/-update, steamos-*, holo-*, ds4fix
+  usr/lib/frzr.d/          параметры ядра, миграции (пункт «previous» в меню загрузки)
+  usr/lib/systemd/system/  службы artemevOS
+installer/               archiso + мастер install.sh
+docs/                    эта документация (в системе — /usr/share/artemevos/docs)
+tests/                   тесты и QEMU
+```

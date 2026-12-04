@@ -1,0 +1,3 @@
+# Hide the system partitions from Nautilus, the GNOME disk list and Steam's storage
+# (idea from Vanilla OS 99-hide-useless-partitions.rules).
+ENV{ID_FS_LABEL}=="frzr_root|frzr_efi", ENV{UDISKS_IGNORE}="1"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Android TV
+Comment=Switch to the fullscreen Android TV mode
+Comment[ru]=Перейти в полноэкранный режим Android TV
+Exec=artemevos-session waydroid
+Icon=waydroid
+Categories=Game;

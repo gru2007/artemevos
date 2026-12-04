@@ -1,0 +1,14 @@
+// artemevOS: let the local, active user drive system updates / SteamOS helpers
+// from the Steam UI without a password prompt (there is no keyboard in game mode).
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        subject.local && subject.active && subject.isInGroup("artemevos")) {
+        var p = action.lookup("program") || "";
+        if (p == "/usr/bin/holo-update" ||
+            p == "/usr/bin/holo-select-branch" ||
+            p.indexOf("/usr/bin/steamos-polkit-helpers/") == 0 ||
+            p.indexOf("/usr/bin/holo-polkit-helpers/") == 0) {
+            return polkit.Result.YES;
+        }
+    }
+});

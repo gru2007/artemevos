@@ -1,0 +1,25 @@
+#!/bin/bash
+# greetd default_session: the gamepad mode picker inside cage.
+# If the picker keeps crashing, fall back to tuigreet so the machine stays usable.
+set -u
+STATE=/var/lib/artemevos/greeter
+FAILS="$STATE/failures"
+fails=$(cat "$FAILS" 2>/dev/null || echo 0)
+
+if [ "$fails" -lt 3 ]; then
+	export SDL_VIDEODRIVER=wayland
+	start=$(date +%s)
+	cage -s -m last -- /usr/bin/python3 /usr/lib/artemevos/greeter/greeter.py
+	rc=$?
+	if [ $rc -ne 0 ] && [ $(( $(date +%s) - start )) -lt 15 ]; then
+		echo $((fails + 1)) > "$FAILS"
+	else
+		echo 0 > "$FAILS"
+	fi
+	exit $rc
+fi
+
+echo 0 > "$FAILS"
+exec tuigreet --time --remember --remember-user-session --asterisks \
+	--greeting "artemevOS — графический выбор режима не запустился, вход в текстовом режиме" \
+	--sessions /usr/share/wayland-sessions

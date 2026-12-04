@@ -1,0 +1,38 @@
+#!/bin/bash
+# Fullscreen Android TV (Waydroid) session inside cage.
+# Hold Select+Start (Back+Menu / Share+Options) on a gamepad for 2 s to return to the mode picker.
+set -u
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+
+if [ ! -e /var/lib/waydroid/waydroid.cfg ]; then
+	exec cage -s -- /usr/lib/artemevos/notice \
+		"Android TV ещё готовится" \
+		"Образ Waydroid скачивается в фоне после первой загрузки (служба artemevos-waydroid-init). Попробуйте через несколько минут."
+fi
+
+# On a fresh boot the container service may still be starting.
+for _ in $(seq 30); do
+	busctl --system --timeout=1 status id.waydro.Container >/dev/null 2>&1 && break
+	sleep 1
+done
+
+/usr/lib/artemevos/gamepad-combo --hold 2 --exec "waydroid session stop" &
+watcher=$!
+
+# ds4fix: Android only sees gamepads that appear after it booted, so re-announce
+# the ones already connected once Android is up (and once more a bit later).
+(
+	for _ in $(seq 180); do
+		[ "$(waydroid prop get sys.boot_completed 2>/dev/null)" = 1 ] && break
+		sleep 1
+	done
+	sleep 3
+	/usr/bin/ds4fix
+	sleep 15
+	/usr/bin/ds4fix
+) >/dev/null 2>&1 &
+fixer=$!
+trap 'kill $watcher $fixer 2>/dev/null; waydroid session stop >/dev/null 2>&1' EXIT
+
+cage -s -- /usr/lib/artemevos/waydroid-tv-client

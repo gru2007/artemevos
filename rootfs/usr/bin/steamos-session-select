@@ -1,0 +1,10 @@
+#!/bin/bash
+# artemevOS replacement for SteamOS' session selector (called by the Steam client).
+case "${1:-}" in
+	plasma|desktop|gnome|plasma-wayland-persistent|plasma-x11-persistent) exec artemevos-session gnome ;;
+	gamescope|steam) exec artemevos-session gamescope ;;
+	waydroid) exec artemevos-session waydroid ;;
+	menu) exec artemevos-session menu ;;
+	persistent|oneshot) exit 0 ;;
+	*) echo "usage: steamos-session-select plasma|gamescope|waydroid|menu" >&2; exit 1 ;;
+esac

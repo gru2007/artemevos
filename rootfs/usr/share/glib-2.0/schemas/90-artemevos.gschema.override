@@ -1,0 +1,14 @@
+# artemevOS GNOME defaults (idea from Vanilla OS vanilla-gnome-default-settings).
+# Users can still change all of these; dconf defaults live in /etc/dconf/db/local.d.
+
+[org.gnome.desktop.peripherals.touchpad]
+tap-to-click=true
+
+[org.gnome.settings-daemon.plugins.power]
+power-button-action='interactive'
+
+[org.gnome.software]
+packaging-format-preference=['flatpak']
+
+[org.gnome.desktop.interface]
+accent-color='blue'

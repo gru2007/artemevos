@@ -1,0 +1,17 @@
+[Unit]
+Description=artemevOS: download and initialise Waydroid (Android TV image)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/waydroid/waydroid.cfg
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/artemevos/waydroid.conf
+ExecStart=/usr/bin/waydroid init -s ${WAYDROID_SYSTEM_TYPE} -c ${WAYDROID_SYSTEM_OTA} -v ${WAYDROID_VENDOR_OTA}
+ExecStartPost=/usr/bin/systemctl restart waydroid-container.service
+Restart=on-failure
+RestartSec=120
+TimeoutStartSec=3h
+
+[Install]
+WantedBy=multi-user.target

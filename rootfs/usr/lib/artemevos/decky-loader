@@ -1,0 +1,11 @@
+#!/bin/bash
+# Start Decky Loader from the first user's ~/homebrew (see plugin_loader.service).
+for home in /home/*; do
+	if [ -x "$home/homebrew/services/PluginLoader" ]; then
+		export UNPRIVILEGED_PATH="$home/homebrew" PRIVILEGED_PATH="$home/homebrew"
+		cd "$home/homebrew/services" || exit 1
+		exec ./PluginLoader
+	fi
+done
+echo "Decky Loader is not installed (~/homebrew/services/PluginLoader)" >&2
+exit 0

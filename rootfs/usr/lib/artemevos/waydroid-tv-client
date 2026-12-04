@@ -1,0 +1,7 @@
+#!/bin/bash
+# `waydroid show-full-ui` starts Android and shows the UI from its user-unlocked
+# callback; starting them separately races the binder service manager on boot.
+set -u
+systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service || \
+	echo 'Waydroid TV: audio services could not be started' >&2
+exec /usr/bin/waydroid show-full-ui

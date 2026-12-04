@@ -1,0 +1,30 @@
+[org/gnome/desktop/input-sources]
+sources=[('xkb', 'us'), ('xkb', 'ru')]
+xkb-options=['grp:alt_shift_toggle']
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+clock-show-weekday=true
+
+[org/gnome/desktop/wm/preferences]
+button-layout='appmenu:minimize,maximize,close'
+
+[org/gnome/desktop/peripherals/mouse]
+accel-profile='flat'
+
+[org/gnome/mutter]
+experimental-features=['variable-refresh-rate', 'scale-monitor-framebuffer', 'xwayland-native-scaling']
+
+[org/gnome/settings-daemon/plugins/power]
+sleep-inactive-ac-type='nothing'
+
+[org/gnome/shell]
+favorite-apps=['artemevos-gamemode.desktop', 'artemevos-waydroid-tv.desktop', 'org.gnome.Nautilus.desktop', 'chromium.desktop', 'org.telegram.desktop.desktop', 'org.gnome.Console.desktop', 'org.gnome.Software.desktop', 'org.gnome.Settings.desktop']
+
+# No GDM: GNOME can't lock the screen without it and would warn on every login.
+# The mode picker is passwordless anyway; SSH and sudo still need the password.
+[org/gnome/desktop/lockdown]
+disable-lock-screen=true
+
+[org/gnome/desktop/screensaver]
+lock-enabled=false

@@ -1,0 +1,15 @@
+# Added on top of archiso releng's package list
+btrfs-progs
+curl
+dosfstools
+efibootmgr
+expect
+frzr
+iwd
+jq
+libnewt
+networkmanager
+openssl
+oras-bin
+parted
+pv

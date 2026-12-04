@@ -1,0 +1,23 @@
+# Sourced by frzr-deploy (inside its `set -e` shell) after a new deployment is written.
+# frzr itself only writes one boot entry, so the previous system stays on disk but
+# can't be booted. Add a second systemd-boot entry for the deployment we are
+# updating from: hold Space while booting -> "artemevOS <version> (previous)".
+post_install() {
+	local MOUNT_PATH="$1" NAME="$3" cur entry
+	command -v frzr-release >/dev/null 2>&1 || return 0
+	cur="$(frzr-release 2>/dev/null || true)"
+	if [ -z "$cur" ] || [ "$cur" = "$NAME" ] || [ ! -e "$MOUNT_PATH/boot/$cur/vmlinuz-linux" ]; then
+		return 0
+	fi
+	entry="$MOUNT_PATH/boot/loader/entries/frzr-previous.conf"
+	{
+		echo "title artemevOS ${cur} (previous)"
+		echo "linux /${cur}/vmlinuz-linux"
+		if [ -e "$MOUNT_PATH/boot/$cur/amd-ucode.img" ]; then echo "initrd /${cur}/amd-ucode.img"; fi
+		if [ -e "$MOUNT_PATH/boot/$cur/intel-ucode.img" ]; then echo "initrd /${cur}/intel-ucode.img"; fi
+		echo "initrd /${cur}/initramfs-linux.img"
+		echo "options root=LABEL=frzr_root rw rootflags=subvol=deployments/${cur} quiet splash loglevel=3 $(cat /usr/lib/frzr.d/bootconfig.conf 2>/dev/null || true)"
+	} > "$entry"
+	echo "added boot entry for the previous deployment ${cur}"
+	return 0
+}

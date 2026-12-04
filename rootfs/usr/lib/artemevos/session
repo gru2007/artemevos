@@ -1,0 +1,37 @@
+#!/bin/bash
+# artemevOS session launcher, started by greetd as the logged-in user:
+#   session gamescope | gnome | waydroid
+# Output of the session goes to the journal: journalctl -t artemevos-<mode>
+# NB: no `set -u` here — /etc/profile and profile.d scripts use unset variables.
+mode="${1:-gnome}"
+export XDG_SESSION_TYPE=wayland
+
+# login-shell style environment (profile.d, PATH, locale)
+[ -r /etc/profile ] && . /etc/profile
+[ -r /etc/locale.conf ] && set -a && . /etc/locale.conf && set +a
+
+run() {
+	if command -v systemd-cat >/dev/null; then
+		exec systemd-cat -t "artemevos-$mode" -- "$@"
+	fi
+	exec "$@"
+}
+
+case "$mode" in
+	gamescope)
+		export XDG_CURRENT_DESKTOP=gamescope XDG_SESSION_DESKTOP=gamescope
+		run /usr/bin/start-gamescope-session
+		;;
+	gnome)
+		export XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome
+		run /usr/bin/gnome-session
+		;;
+	waydroid)
+		export XDG_CURRENT_DESKTOP=Waydroid XDG_SESSION_DESKTOP=waydroid
+		run /usr/lib/artemevos/waydroid-tv-session
+		;;
+	*)
+		echo "unknown session: $mode" >&2
+		exit 1
+		;;
+esac

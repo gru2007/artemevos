@@ -1,0 +1,17 @@
+# Official ORAS release binary (frzr uses it to pull images from ghcr.io).
+pkgname=oras-bin
+pkgver=1.4.0
+pkgrel=1
+pkgdesc="OCI registry client (official binary)"
+arch=('x86_64')
+url="https://oras.land"
+license=('Apache-2.0')
+provides=('oras')
+conflicts=('oras')
+source=("https://github.com/oras-project/oras/releases/download/v${pkgver}/oras_${pkgver}_linux_amd64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  install -Dm755 "$srcdir/oras" "$pkgdir/usr/bin/oras"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

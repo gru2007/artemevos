@@ -1,0 +1,12 @@
+[Unit]
+Description=artemevOS: auto-pair Bluetooth gamepads on the mode picker
+Wants=bluetooth.service
+After=bluetooth.service dbus.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/artemevos/btpair.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
