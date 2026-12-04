@@ -90,19 +90,53 @@ jobs:
           oras push "$ref:${{ steps.image.outputs.version }}" "${{ steps.image.outputs.image_filename }}"
           oras tag "$ref:${{ steps.image.outputs.version }}" "${{ steps.names.outputs.channel }}"
 
-      - name: Release
-        uses: softprops/action-gh-release@v2
+      - name: Save installer artifacts
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.image.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.image.outputs.display_name }} ${{ steps.image.outputs.display_version }}
-          prerelease: ${{ steps.names.outputs.channel != 'stable' }}
-          fail_on_unmatched_files: true
-          body: |
-            Канал обновлений: `${{ steps.names.outputs.channel }}` — `ghcr.io/${{ steps.names.outputs.repo }}:${{ steps.names.outputs.channel }}`
-            Установщик: запишите ISO на флешку (`dd`, Ventoy, Fedora Media Writer) и загрузитесь в режиме UEFI.
-          files: |
+          name: artemevos-${{ steps.image.outputs.version }}-installer
+          compression-level: 0
+          if-no-files-found: error
+          path: |
             /mnt/output/build_info.txt
             /mnt/output/sha256sum.txt
             /mnt/output/${{ steps.iso.outputs.iso_file }}
             /mnt/output/${{ steps.iso.outputs.iso_file }}.sha256
+
+      - name: Create and verify release tag
+        env:
+          RELEASE_TAG: ${{ steps.image.outputs.version }}
+        run: |
+          set -euo pipefail
+          ref="refs/tags/$RELEASE_TAG"
+          git check-ref-format "$ref"
+          if ! git ls-remote --exit-code origin "$ref" >/dev/null; then
+            git push origin "$GITHUB_SHA:$ref"
+          fi
+          git fetch --no-tags origin "$ref"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.image.outputs.version }}
+          RELEASE_NAME: ${{ steps.image.outputs.display_name }} ${{ steps.image.outputs.display_version }}
+          CHANNEL: ${{ steps.names.outputs.channel }}
+          REPO: ${{ steps.names.outputs.repo }}
+          ISO_FILE: ${{ steps.iso.outputs.iso_file }}
+        run: |
+          set -euo pipefail
+          files=(
+            /mnt/output/build_info.txt
+            /mnt/output/sha256sum.txt
+            "/mnt/output/$ISO_FILE"
+            "/mnt/output/$ISO_FILE.sha256"
+          )
+          for file in "${files[@]}"; do test -f "$file"; done
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${files[@]}" --clobber
+          else
+            args=(--verify-tag --title "$RELEASE_NAME")
+            if [ "$CHANNEL" != stable ]; then args+=(--prerelease); fi
+            notes=$(printf 'Канал обновлений: `%s` — `ghcr.io/%s:%s`\nУстановщик: запишите ISO на флешку (`dd`, Ventoy, Fedora Media Writer) и загрузитесь в режиме UEFI.\n' "$CHANNEL" "$REPO" "$CHANNEL")
+            gh release create "$RELEASE_TAG" "${files[@]}" "${args[@]}" --notes "$notes"
+          fi
