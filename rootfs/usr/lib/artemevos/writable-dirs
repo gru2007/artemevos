@@ -1,9 +1,12 @@
 #!/bin/bash
-# Overlay /opt and /usr/local with a persistent upper layer in /var (see artemevos-writable-dirs.service).
+# Make a few folders of the read-only image writable (see artemevos-writable-dirs.service):
+#   /opt, /usr/local         upper layer in /var: what is added there survives updates
+#   /usr/lib/systemd/system  upper layer in /run: writable until the next boot only. The Easy
+#                            Anti-Cheat installer writes its units there; eac-units keeps just
+#                            those, in /etc/systemd/system.
 set -u
-base=/var/lib/artemevos/overlay
 action=${1:-mount}
-for dir in /opt /usr/local; do
+while read -r dir base; do
 	name=${dir#/}; name=${name//\//-}
 	if [ "$action" = umount ]; then
 		mountpoint -q "$dir" && umount -l "$dir"
@@ -18,5 +21,12 @@ for dir in /opt /usr/local; do
 	mkdir -p "$base/$name/upper" "$base/$name/work" || continue
 	mount -t overlay overlay -o "lowerdir=$dir,upperdir=$base/$name/upper,workdir=$base/$name/work" "$dir" \
 		|| echo "could not make $dir writable" >&2
-done
+done <<'EOF'
+/opt /var/lib/artemevos/overlay
+/usr/local /var/lib/artemevos/overlay
+/usr/lib/systemd/system /run/artemevos-overlay
+EOF
+if [ "$action" = mount ]; then
+	/usr/lib/artemevos/eac-units boot
+fi
 exit 0

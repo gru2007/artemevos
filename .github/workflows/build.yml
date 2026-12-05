@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install pygame dbus-next
-      - run: python tests/test_greeter.py && python tests/test_btpair.py && python tests/test_eac.py && python tests/test_fortnite.py
+      - run: python tests/test_greeter.py && python tests/test_btpair.py && python tests/test_eac.py && python tests/test_fortnite.py && python tests/test_eac_units.py
       - name: Python syntax
         run: python -m py_compile rootfs/usr/bin/artemevos-eac rootfs/usr/lib/artemevos/fortnite/*.py rootfs/usr/lib/artemevos/greeter/greeter.py rootfs/usr/lib/artemevos/btpair.py
       - name: Shell scripts

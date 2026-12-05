@@ -1,10 +1,10 @@
 [Unit]
-Description=Writable /opt and /usr/local (kept across updates)
+Description=Writable /opt, /usr/local and (until reboot) /usr/lib/systemd/system
 Documentation=file:///usr/share/artemevos/docs/updates.md
-# Third-party installers (the Easy Anti-Cheat service among them, it was made for
-# Bazzite where these are writable) expect to write here. The image's own files stay
-# visible below; what is added or changed lives in /var/lib/artemevos/overlay and
-# survives updates, like /etc does.
+# Third-party installers expect to write here, the Easy Anti-Cheat service among them.
+# The image's own files stay visible below. What is added to /opt and /usr/local lives in
+# /var/lib/artemevos/overlay and survives updates, like /etc does. /usr/lib/systemd/system
+# is writable only until reboot; artemevos-eac-units keeps the EAC units, in /etc.
 DefaultDependencies=no
 RequiresMountsFor=/var
 Before=local-fs.target systemd-tmpfiles-setup.service

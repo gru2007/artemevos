@@ -80,6 +80,11 @@ yay -S <пакет>            # из AUR (yay и base-devel уже в сист�
 сторонние установщики (например, служба Easy Anti-Cheat). Изменения лежат в
 `/var/lib/artemevos/overlay` и переживают обновления, как изменения `/etc`.
 
+`/usr/lib/systemd/system` тоже доступен на запись, но только до перезагрузки (слой в `/run`).
+Это сделано для установщика Easy Anti-Cheat: из того, что туда записано, сохраняются только
+файлы `easyanticheat_eos.*`, в `/etc/systemd/system`. Подробнее в [fortnite.md](fortnite.md).
+Свои юниты кладите сразу в `/etc/systemd/system`.
+
 Для программ, которые нужны постоянно, но не в самой системе, есть Flatpak и distrobox
 ([apps.md](apps.md)).
 

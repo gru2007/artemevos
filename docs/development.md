@@ -37,6 +37,7 @@ python3 tests/test_greeter.py     # экран выбора: навигация,
 python3 tests/test_btpair.py      # определение геймпадов по Bluetooth-классу / имени
 python3 tests/test_eac.py         # проверки Easy Anti-Cheat (artemevos-eac) на поддельных /sys и /proc
 python3 tests/test_fortnite.py    # приложение Fortnite: скачивание лаунчера, ярлык Steam (shortcuts.vdf)
+python3 tests/test_eac_units.py   # служба EAC: сохранение её юнитов в /etc на неизменяемой системе
 tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
 tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана запущенной ВМ
 ```

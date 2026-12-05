@@ -101,14 +101,41 @@ sudo artemevos-eac status
 | `Загрузчик не подходит для EAC` | `sudo artemevos-eac repair-boot` |
 | Служба EAC не ставится | см. ниже |
 
-### Куда EAC ставит свою службу
+### Как служба EAC ставится на неизменяемую систему
 
-Где именно установщик EAC хранит файлы службы, Epic не документирует. На Bazzite (тоже
-неизменяемая система, поддерживается Epic) можно писать в `/opt` и `/usr/local`. Поэтому в
-artemevOS эти каталоги тоже доступны на запись. Изменения хранятся в
-`/var/lib/artemevos/overlay` и переживают обновления (служба `artemevos-writable-dirs`).
-Если установщик всё же пишет в `/usr`, временный выход такой: `artemevos-unlock` и снова
-запустить игру. После обновления системы EAC попросит поставить службу заново.
+При первом запуске игра через `pkexec` запускает установщик службы EAC. Он пишет:
+
+| Что | Куда | Как это работает в artemevOS |
+|---|---|---|
+| сама служба | `/usr/local/bin/easyanticheat_eos` | `/usr/local` доступен на запись всегда, изменения в `/var/lib/artemevos/overlay` |
+| её данные | `/var/lib/easyanticheat_eos` | `/var` и так доступен на запись |
+| юниты systemd | `/usr/lib/systemd/system/easyanticheat_eos.{service,socket}`, `sockets.target.d/easyanticheat_eos.conf` | см. ниже |
+
+`/usr/lib/systemd/system` доступен на запись **только до перезагрузки**: поверх него оверлей со
+слоем в `/run` (служба `artemevos-writable-dirs`). Как только установщик записал юниты,
+`artemevos-eac-units.path` копирует **только эти три файла** в `/etc/systemd/system`. `/etc`
+сохраняется и при перезагрузке, и при обновлении системы. Всё остальное, записанное в
+`/usr/lib/systemd/system`, пропадает при перезагрузке. Так что исключение действует только
+для EAC, а `/usr` остаётся неизменяемым.
+
+При загрузке сохранённые файлы возвращаются в `/usr/lib/systemd/system`, и установщик видит
+службу там, где её оставил. Если EAC удалит службу, удалятся и копии в `/etc`.
+
+Разблокировать систему (`artemevos-unlock`) для EAC не нужно. Если служба уже поставлена после
+`artemevos-unlock`, её юниты лежат в разблокированной версии системы и пропадут при обновлении.
+Перенесите их в `/etc` до обновления:
+
+```bash
+sudo /usr/lib/artemevos/eac-units sync
+```
+
+В версиях без этой команды:
+
+```bash
+sudo mkdir -p /etc/systemd/system/sockets.target.d
+sudo cp /usr/lib/systemd/system/easyanticheat_eos.service /usr/lib/systemd/system/easyanticheat_eos.socket /etc/systemd/system/
+sudo cp /usr/lib/systemd/system/sockets.target.d/easyanticheat_eos.conf /etc/systemd/system/sockets.target.d/
+```
 
 ## Безопасность — что ещё изменилось во второй версии
 

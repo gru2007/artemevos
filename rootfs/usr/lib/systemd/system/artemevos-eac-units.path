@@ -1,0 +1,13 @@
+[Unit]
+Description=Watch for the Easy Anti-Cheat service being installed or removed
+Documentation=file:///usr/share/artemevos/docs/fortnite.md
+After=artemevos-writable-dirs.service
+
+[Path]
+PathChanged=/usr/lib/systemd/system/easyanticheat_eos.service
+PathChanged=/usr/lib/systemd/system/easyanticheat_eos.socket
+PathChanged=/usr/lib/systemd/system/sockets.target.d/easyanticheat_eos.conf
+Unit=artemevos-eac-units.service
+
+[Install]
+WantedBy=paths.target

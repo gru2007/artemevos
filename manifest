@@ -249,6 +249,7 @@ export SERVICES="\
 	plugin_loader \
 	artemevos-eac-status \
 	artemevos-writable-dirs \
+	artemevos-eac-units.path \
 "
 
 export USER_SERVICES="\

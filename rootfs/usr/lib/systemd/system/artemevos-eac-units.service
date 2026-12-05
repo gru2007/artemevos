@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep the Easy Anti-Cheat service across reboots and updates
+Documentation=file:///usr/share/artemevos/docs/fortnite.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/artemevos/eac-units sync

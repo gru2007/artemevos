@@ -1,0 +1,61 @@
+#!/bin/bash
+# Keep the Easy Anti-Cheat service installed on a read-only system.
+#
+# The EAC installer (started by the game through pkexec) puts its binary in /usr/local/bin and
+# its data in /var/lib/easyanticheat_eos (both writable here), but its three systemd files go to
+# /usr/lib/systemd/system. artemevos-writable-dirs makes that folder writable until the next
+# boot; this script copies only the EAC files to /etc/systemd/system, which is kept across
+# reboots and updates.
+#   eac-units sync   after the installer wrote (or the uninstaller removed) its files
+#   eac-units boot   early at boot: put the kept files back into /usr/lib/systemd/system so
+#                    the EAC installer and uninstaller find them where they left them
+set -u
+R=${ARTEMEVOS_EAC_UNITS_ROOT:-}  # tests: a fake root
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+lib=$R/usr/lib/systemd/system
+etc=$R/etc/systemd/system
+upper=$R/run/artemevos-overlay/usr-lib-systemd-system/upper
+FILES="easyanticheat_eos.service easyanticheat_eos.socket sockets.target.d/easyanticheat_eos.conf"
+
+copy() { mkdir -p "$(dirname "$2")" && cp -f "$1" "$2.new" && chmod 644 "$2.new" && mv -f "$2.new" "$2"; }
+
+# $1 = remove: a file gone from /usr/lib/systemd/system was removed by the EAC uninstaller.
+# Only true while the overlay is up and after "boot" has put the kept files back.
+sync_units() {
+	local changed=0 f
+	for f in $FILES; do
+		if [ -f "$lib/$f" ]; then
+			if ! cmp -s "$lib/$f" "$etc/$f"; then
+				copy "$lib/$f" "$etc/$f" && changed=1
+			fi
+		elif [ "${1:-}" = remove ] && [ -d "$upper" ] && [ -e "$etc/$f" ]; then
+			rm -f "${etc:?}/${f:?}" && changed=1
+		fi
+	done
+	echo $changed
+}
+
+case "${1:-sync}" in
+sync)
+	if [ "$(sync_units remove)" = 1 ]; then
+		"$SYSTEMCTL" daemon-reload
+		if [ -f "$etc/easyanticheat_eos.socket" ]; then
+			"$SYSTEMCTL" start easyanticheat_eos.socket
+		fi
+	fi
+	;;
+boot)
+	# an unlocked system (artemevos-unlock) has the files in the deployment itself: keep them
+	sync_units >/dev/null
+	for f in $FILES; do
+		if [ -f "$etc/$f" ] && [ ! -e "$lib/$f" ]; then
+			copy "$etc/$f" "$lib/$f" 2>/dev/null || true
+		fi
+	done
+	;;
+*)
+	echo "usage: eac-units sync|boot" >&2
+	exit 1
+	;;
+esac
+exit 0
