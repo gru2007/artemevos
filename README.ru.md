@@ -47,7 +47,7 @@
 - **Из SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
   **Обновление системы прямо из Steam** (Настройки → Система) работает через frzr, там же
   выбор канала stable/testing.
-- **CachyOS:** ядро `linux-cachyos-eac` (x86-64-v3, BORE), `cachyos-settings`, ananicy-cpp, proton-cachyos,
+- **CachyOS:** ядро `linux-cachyos-eac` (x86-64-v3, BORE), `cachyos-settings`, ananicy-cpp,
   GameMode, MangoHud, lsfg-vk, **LACT** для разгона и андервольта видеокарты.
 - **Откат в одно действие:** предыдущая версия остаётся в меню загрузки (удерживайте пробел).
 - **Проверка «на живую»:** `artemevos-unlock` делает корень доступным на запись, `pacman`
@@ -69,7 +69,7 @@
 
 ## Установка
 
-1. Скачайте ISO из [Releases](../../releases) и запишите на флешку
+1. Скачайте ISO из [install-media Releases](https://github.com/gru2007/install-media/releases/latest) и запишите на флешку
    (`sudo dd if=artemevos-*.iso of=/dev/sdX bs=4M status=progress`, Ventoy или Fedora Media Writer).
 2. Загрузитесь с неё в режиме **UEFI** (Secure Boot выключен; включите его потом через «Fortnite: подготовка»).
 3. Мастер спросит сеть, диск (**будет полностью стёрт**), пароль (для `sudo` и SSH) и логин GitHub
@@ -99,9 +99,10 @@
 
 ### GitHub Actions
 
-Push в `main` — `.github/workflows/build.yml` прогоняет тесты, собирает пакеты, образ системы
-и ISO, публикует образ в `ghcr.io/<owner>/<repo>:<версия>` с тегом `stable` (ветка `testing` →
-тег `testing`) и создаёт Release с ISO.
+Push в `main` — `.github/workflows/build.yml` прогоняет тесты, собирает пакеты и образ системы,
+публикует его в `ghcr.io/<owner>/<repo>:<версия>` с тегом `stable` (ветка `testing` → `testing`).
+Установщик и ISO выпускаются отдельно: **[gru2007/install-media](https://github.com/gru2007/install-media)** ·
+**[Скачать ISO](https://github.com/gru2007/install-media/releases/latest)**.
 
 **Один раз после первой сборки:** GitHub → Packages → `artemevos` → Package settings →
 Change visibility → **Public**. Иначе frzr не сможет скачивать обновления без логина.
@@ -109,13 +110,15 @@ Change visibility → **Public**. Иначе frzr не сможет скачив
 ### Локально (Linux + Docker/Podman, CPU x86-64-v3)
 
 ```bash
-IMAGE_REPO=<owner>/<repo> ./build-local.sh          # пакеты + образ + ISO → ./output
-./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO с образом внутри (офлайн-установка)
+IMAGE_REPO=<owner>/<repo> ./build-local.sh          # пакеты + образ ОС → ./output
+git clone https://github.com/gru2007/install-media.git ../install-media
+./build-local.sh iso output/artemevos-*.img.tar.xz  # офлайн-ISO через соседний install-media
 python3 tests/test_greeter.py && python3 tests/test_btpair.py
-tests/qemu-install-test.sh output/artemevos-*.iso     # установка и загрузка в QEMU (KVM + OVMF)
+../install-media/tests/qemu-install-test.sh output/artemevos-*.iso     # установка и загрузка в QEMU (KVM + OVMF)
 ```
 
-Подробно — [docs/development.md](docs/development.md).
+Подробно — [docs/development.md](docs/development.md). Сборка установщика — в
+[install-media](https://github.com/gru2007/install-media#сборка).
 
 ## Устройство репозитория
 
@@ -127,9 +130,8 @@ build-local.sh    локальная сборка
 pkgs/             свои PKGBUILD: frzr, oras-bin, koala-clash-bin, hanabi
 aur-pkgs/         сборка пакетов из AUR (playit, mihomo, SteamTinkerLaunch, yay)
 rootfs/           файлы поверх системы (экран выбора, btpair, сессии, службы, настройки)
-installer/        archiso + мастер установки
 docs/             документация
-tests/            тесты экрана выбора и btpair, QEMU-тест установки
+tests/            тесты экрана выбора, btpair, EAC и Fortnite
 ```
 
 ## Благодарности

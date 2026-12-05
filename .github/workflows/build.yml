@@ -7,6 +7,7 @@ on:
     paths-ignore:
       - "README*.md"
       - "docs/screenshots/**"
+  pull_request:
   workflow_dispatch:
 
 env:
@@ -32,11 +33,12 @@ jobs:
           for f in rootfs/usr/bin/* rootfs/usr/lib/artemevos/*; do
             [ -f "$f" ] && head -n1 "$f" | grep -qE '^#!.*/(env )?(ba)?sh$' && scripts+=("$f")
           done
-          shellcheck -S error build-image.sh build-local.sh installer/build-iso.sh installer/airootfs/root/install.sh tests/qemu-install-test.sh "${scripts[@]}"
+          shellcheck -S error build-image.sh build-local.sh "${scripts[@]}"
           for m in rootfs/usr/lib/frzr.d/*.migration; do bash -n "$m"; done
 
   build:
     needs: tests
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -56,7 +58,7 @@ jobs:
         run: |
           repo="${GITHUB_REPOSITORY,,}"
           echo "repo=$repo" >> "$GITHUB_OUTPUT"
-          echo "sha=$(echo $GITHUB_SHA | cut -c1-7)" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_NAME" = "main" ]; then echo "channel=stable" >> "$GITHUB_OUTPUT"; else echo "channel=testing" >> "$GITHUB_OUTPUT"; fi
 
       - name: Builder container
@@ -82,36 +84,25 @@ jobs:
             -e GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
             artemevos-builder /workdir/build-image.sh ${{ steps.names.outputs.sha }}
 
-      - name: Build installer ISO
-        id: iso
-        run: |
-          docker run --rm --privileged \
-            -v "$PWD":/workdir -v /mnt/output:/output -e OUTPUT_DIR=/output \
-            -v "$GITHUB_OUTPUT":"$GITHUB_OUTPUT" -e GITHUB_OUTPUT="$GITHUB_OUTPUT" \
-            -e GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-            artemevos-builder /workdir/installer/build-iso.sh
-
       - uses: oras-project/setup-oras@v1
 
       - name: Push image to ghcr.io (frzr update source)
         run: |
           cd /mnt/output
-          echo "${{ secrets.GITHUB_TOKEN }}" | oras login --username "${{ github.actor }}" --password-stdin $REGISTRY
+          echo "${{ secrets.GITHUB_TOKEN }}" | oras login --username "${{ github.actor }}" --password-stdin "$REGISTRY"
           ref="$REGISTRY/${{ steps.names.outputs.repo }}"
           oras push "$ref:${{ steps.image.outputs.version }}" "${{ steps.image.outputs.image_filename }}"
           oras tag "$ref:${{ steps.image.outputs.version }}" "${{ steps.names.outputs.channel }}"
 
-      - name: Save installer artifacts
+      - name: Save system metadata
         uses: actions/upload-artifact@v4
         with:
-          name: artemevos-${{ steps.image.outputs.version }}-installer
+          name: artemevos-${{ steps.image.outputs.version }}-system
           compression-level: 0
           if-no-files-found: error
           path: |
             /mnt/output/build_info.txt
             /mnt/output/sha256sum.txt
-            /mnt/output/${{ steps.iso.outputs.iso_file }}
-            /mnt/output/${{ steps.iso.outputs.iso_file }}.sha256
 
       - name: Create and verify release tag
         env:
@@ -133,14 +124,11 @@ jobs:
           RELEASE_NAME: ${{ steps.image.outputs.display_name }} ${{ steps.image.outputs.display_version }}
           CHANNEL: ${{ steps.names.outputs.channel }}
           REPO: ${{ steps.names.outputs.repo }}
-          ISO_FILE: ${{ steps.iso.outputs.iso_file }}
         run: |
           set -euo pipefail
           files=(
             /mnt/output/build_info.txt
             /mnt/output/sha256sum.txt
-            "/mnt/output/$ISO_FILE"
-            "/mnt/output/$ISO_FILE.sha256"
           )
           for file in "${files[@]}"; do test -f "$file"; done
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -148,6 +136,7 @@ jobs:
           else
             args=(--verify-tag --title "$RELEASE_NAME")
             if [ "$CHANNEL" != stable ]; then args+=(--prerelease); fi
-            notes=$(printf 'Канал обновлений: `%s` — `ghcr.io/%s:%s`\nУстановщик: запишите ISO на флешку (`dd`, Ventoy, Fedora Media Writer) и загрузитесь в режиме UEFI.\n' "$CHANNEL" "$REPO" "$CHANNEL")
+            # shellcheck disable=SC2016
+            notes=$(printf 'Канал обновлений: `%s` — `ghcr.io/%s:%s`\nУстановщик и ISO: https://github.com/gru2007/install-media/releases/latest — загрузка в режиме UEFI.\n' "$CHANNEL" "$REPO" "$CHANNEL")
             gh release create "$RELEASE_TAG" "${files[@]}" "${args[@]}" --notes "$notes"
           fi

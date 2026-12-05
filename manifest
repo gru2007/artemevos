@@ -1,5 +1,5 @@
 #! /bin/bash
-# artemevOS image manifest — sourced by build-image.sh, the CI workflow and the installer build.
+# artemevOS image manifest — sourced by build-image.sh and the CI workflow.
 # Everything that defines *what* goes into the image lives here.
 
 export VERSION="2"
@@ -55,8 +55,6 @@ export PACKAGES="\
 	cachyos-ananicy-rules \
 	cachyos-eac-signing-key \
 	cachyos-fish-config \
-	cachyos-gaming-applications \
-	cachyos-gaming-meta \
 	cachyos-settings \
 	cachyos-wallpapers \
 	cage \
@@ -209,6 +207,44 @@ export PACKAGES="\
 	zip \
 	zram-generator \
 "
+
+# Keep the dependencies of cachyos-gaming-{meta,applications} explicitly, except
+# proton-cachyos-slr and wine-cachyos-opt. Installing either meta package would
+# bring those two large compatibility tools back. Other gaming components stay.
+# lib32-ocl-icd already provides the virtual lib32-opencl-icd-loader dependency.
+# Keep rtkit explicitly: Proton used to be its only required reverse dependency.
+# rootfs/usr/lib/sysctl.d/99-splitlock.conf preserves the meta package's sysctl.
+export PACKAGES="${PACKAGES} \
+	alsa-plugins \
+	giflib \
+	glfw \
+	gst-plugins-base-libs \
+	lib32-alsa-plugins \
+	lib32-gtk3 \
+	lib32-libjpeg-turbo \
+	lib32-libva \
+	lib32-ocl-icd \
+	libjpeg-turbo \
+	libva \
+	libxslt \
+	mpg123 \
+	opencl-icd-loader \
+	openal \
+	rtkit \
+	umu-launcher \
+	protontricks \
+	winetricks \
+	vulkan-tools \
+	goverlay \
+	heroic-games-launcher \
+	faugus-launcher \
+	lutris \
+	wqy-zenhei \
+	xorg-fonts-misc \
+"
+
+# Fail the image build if a future dependency brings these back.
+export EXCLUDED_PACKAGES="proton-cachyos-slr wine-cachyos-opt"
 
 # Packages built from AUR (see aur-pkgs/). Clone names from aur.archlinux.org.
 export AUR_PACKAGES="\

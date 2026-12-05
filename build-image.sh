@@ -222,6 +222,13 @@ rm -f /boot/vmlinuz-\${KERNEL_PACKAGE} /boot/initramfs-\${KERNEL_PACKAGE}*.img
 rm -f /etc/mkinitcpio.d/\${KERNEL_PACKAGE}.preset
 
 # record packages, keep pacman db for frzr-unlock
+for package in \${EXCLUDED_PACKAGES}; do
+	if pacman -Q "\$package" >/dev/null 2>&1; then
+		echo "ERROR: excluded package \$package was pulled into the system image"
+		exit 1
+	fi
+done
+pacman -Dk
 pacman -Q > /manifest
 mkdir -p /usr/var/lib/pacman
 cp -r /var/lib/pacman/local /usr/var/lib/pacman/
