@@ -80,7 +80,7 @@ cp /etc/pacman.d/*mirrorlist "${BUILD_PATH}/etc/pacman.d/"
 
 # overlay + build inputs
 cp -R manifest rootfs/. "${BUILD_PATH}/"
-install -Dm644 build-tools/pacman.sh "${BUILD_PATH}/tmp/artemevos-build-pacman.sh"
+install -Dm644 build-tools/pacman.sh "${BUILD_PATH}/artemevos-build-pacman.sh"
 mkdir -p "${BUILD_PATH}/local_pkgs" "${BUILD_PATH}/aur_pkgs"
 cp -v pkgs/*.pkg.tar* "${BUILD_PATH}/local_pkgs/" 2>/dev/null || true
 cp -v aur-pkgs/*.pkg.tar* "${BUILD_PATH}/aur_pkgs/" 2>/dev/null || true
@@ -91,7 +91,7 @@ set -e
 set -x
 
 source /manifest
-source /tmp/artemevos-build-pacman.sh
+source /artemevos-build-pacman.sh
 
 pacman-key --init
 pacman-key --populate archlinux cachyos
@@ -121,7 +121,7 @@ command -v frzr-deploy >/dev/null || { echo "frzr was not installed — build pk
 
 yes | pacman -S iptables-nft || true
 rm -rf /var/cache/pacman/pkg
-rm -f /tmp/artemevos-build-pacman.sh
+rm -f /artemevos-build-pacman.sh
 
 # re-apply our overlay on top of package files (session scripts etc.)
 EOF
