@@ -28,6 +28,12 @@
 
 ## Особенности
 
+- **Fortnite с Easy Anti-Cheat Linux v2** (начиная со второй версии). Ядро
+  `linux-cachyos-eac`: его, все модули и systemd-boot подписал CachyOS. Lockdown, BPF LSM, IOMMU,
+  только подписанные модули и запрет kexec включены всегда. Приложение **«Fortnite: подготовка»**
+  проверяет все требования EAC, записывает ключи Secure Boot (ваши, Microsoft — Windows
+  продолжит загружаться — и CachyOS EAC CA) и ставит официальный Epic Games Launcher с ярлыком
+  в Steam для игрового режима. → [docs/fortnite.md](docs/fortnite.md)
 - **Экран выбора режима** (greetd + свой экран на pygame) с анимированными обоями
   (тема sddm-astronaut «hyprland_kath»). Управление геймпадом, клавиатурой или мышью,
   запоминает последний режим. Кнопки «Перезагрузка», «Выключение» и **«Windows»** —
@@ -41,11 +47,14 @@
 - **Из SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
   **Обновление системы прямо из Steam** (Настройки → Система) работает через frzr, там же
   выбор канала stable/testing.
-- **CachyOS:** ядро `linux-cachyos` (x86-64-v3), `cachyos-settings`, ananicy-cpp, proton-cachyos,
+- **CachyOS:** ядро `linux-cachyos-eac` (x86-64-v3, BORE), `cachyos-settings`, ananicy-cpp, proton-cachyos,
   GameMode, MangoHud, lsfg-vk, **LACT** для разгона и андервольта видеокарты.
 - **Откат в одно действие:** предыдущая версия остаётся в меню загрузки (удерживайте пробел).
 - **Проверка «на живую»:** `artemevos-unlock` делает корень доступным на запись, `pacman`
   и `yay` работают до следующего обновления.
+- **Защита:** kernel lockdown (integrity), только подписанные модули ядра, защита от DMA через
+  IOMMU, запрет правки параметров в меню загрузки, усиленные sysctl (скрыты адреса ядра и dmesg,
+  eBPF только для root, ограничен SysRq, без ICMP-редиректов).
 - **SSH** по паролю и ключу; `ufw` закрывает входящие, кроме SSH, mDNS, Steam Remote Play
   и KDE Connect.
 - `/home`, `/var` и изменения `/etc` сохраняются между обновлениями.
@@ -62,12 +71,14 @@
 
 1. Скачайте ISO из [Releases](../../releases) и запишите на флешку
    (`sudo dd if=artemevos-*.iso of=/dev/sdX bs=4M status=progress`, Ventoy или Fedora Media Writer).
-2. Загрузитесь с неё в режиме **UEFI** (Secure Boot выключен).
+2. Загрузитесь с неё в режиме **UEFI** (Secure Boot выключен; включите его потом через «Fortnite: подготовка»).
 3. Мастер спросит сеть, диск (**будет полностью стёрт**), пароль (для `sudo` и SSH) и логин GitHub
    для SSH-ключей.
 4. После перезагрузки — экран выбора режима.
 
 Требования: UEFI, процессор x86-64-v3 (Intel Haswell / AMD Zen и новее), диск от 60 ГБ.
+Для Fortnite ещё TPM 2.0, Secure Boot и IOMMU (VT-d / AMD-Vi); видеокарта AMD, либо NVIDIA с
+подписанным драйвером CachyOS для EAC (в образ пока не добавлен).
 Что сохранить перед переустановкой — в [docs/install.md](docs/install.md).
 
 ## Повседневное
@@ -77,6 +88,7 @@
 | Обновить систему | Steam → Настройки → Система, или `sudo artemevos-update` |
 | Автообновление | `frzr-autoupdate.timer` раз в день; новая версия стартует со следующей загрузки |
 | Откатиться | при загрузке удерживать пробел → «… (previous)» |
+| Fortnite / готовность EAC | «Fortnite: подготовка» или `sudo artemevos-eac status` |
 | Поставить приложение | GNOME Software / `flatpak install`; dev-окружение и AUR надолго — в `distrobox` |
 | Проверить пакет «на живую» | `artemevos-unlock`, затем `sudo pacman -S` / `yay -S` (до следующего обновления) |
 | Выбор режима из GNOME | значок «Выбор режима» или `artemevos-session menu` |

@@ -1,0 +1,7 @@
+#!/bin/sh
+# artemevOS: CachyOS's eac-setup assumes a mutable system (pacman, bootctl install, /boot).
+# On artemevOS the boot chain is managed by frzr, so use artemevos-eac instead.
+case "$1" in
+	boot) echo "artemevOS boots the EAC kernel by default — no separate entry needed."; exit 0 ;;
+esac
+exec /usr/bin/artemevos-eac enroll "$@"

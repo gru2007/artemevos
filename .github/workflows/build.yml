@@ -21,8 +21,19 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install pygame dbus-next
-      - run: python tests/test_greeter.py && python tests/test_btpair.py
-      - run: sudo apt-get install -y shellcheck && shellcheck -S error build-image.sh build-local.sh installer/build-iso.sh installer/airootfs/root/install.sh rootfs/usr/bin/* rootfs/usr/lib/artemevos/session rootfs/usr/lib/artemevos/greeter-session rootfs/usr/lib/artemevos/waydroid-tv-session rootfs/usr/lib/artemevos/gamepad-retrigger rootfs/usr/lib/artemevos/decky-loader rootfs/usr/lib/artemevos/firstboot tests/qemu-install-test.sh && bash -n rootfs/usr/lib/frzr.d/*.migration
+      - run: python tests/test_greeter.py && python tests/test_btpair.py && python tests/test_eac.py && python tests/test_fortnite.py
+      - name: Python syntax
+        run: python -m py_compile rootfs/usr/bin/artemevos-eac rootfs/usr/lib/artemevos/fortnite/*.py rootfs/usr/lib/artemevos/greeter/greeter.py rootfs/usr/lib/artemevos/btpair.py
+      - name: Shell scripts
+        run: |
+          sudo apt-get install -y shellcheck
+          # every shell script among our own files (the Python ones are checked above)
+          scripts=()
+          for f in rootfs/usr/bin/* rootfs/usr/lib/artemevos/*; do
+            [ -f "$f" ] && head -n1 "$f" | grep -qE '^#!.*/(env )?(ba)?sh$' && scripts+=("$f")
+          done
+          shellcheck -S error build-image.sh build-local.sh installer/build-iso.sh installer/airootfs/root/install.sh tests/qemu-install-test.sh "${scripts[@]}"
+          for m in rootfs/usr/lib/frzr.d/*.migration; do bash -n "$m"; done
 
   build:
     needs: tests

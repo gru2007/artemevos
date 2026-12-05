@@ -8,6 +8,7 @@
 | [Режимы и экран выбора](modes.md) | Игровой режим, GNOME, Android TV, переключение, геймпады и Bluetooth, оформление |
 | [Обновления и откат](updates.md) | Как устроена неизменяемая система, обновления, каналы, откат, временные изменения |
 | [Приложения](apps.md) | Flatpak, distrobox, AUR, Decky Loader, Steam-инструменты |
+| [Fortnite и Easy Anti-Cheat](fortnite.md) | Secure Boot, ключи, проверка готовности, Epic Games Launcher, защита системы |
 | [Видеокарта и производительность](gpu.md) | LACT, профили питания, замена `performance-on` |
 | [Сеть и службы](services.md) | SSH, брандмауэр, playit, cloudflared, mihomo/Koala Clash, Docker, Waydroid |
 | [Если что-то не работает](troubleshooting.md) | Частые проблемы и где смотреть логи |

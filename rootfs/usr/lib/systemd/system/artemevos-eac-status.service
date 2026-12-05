@@ -1,0 +1,16 @@
+[Unit]
+Description=Check the Easy Anti-Cheat Linux v2 requirements
+Documentation=file:///usr/share/artemevos/docs/fortnite.md
+After=local-fs.target tpm2.target
+
+[Service]
+Type=oneshot
+# readable by everyone: the Fortnite app shows it without asking for a password
+ExecStart=/usr/bin/artemevos-eac status --output /run/artemevos/eac-status.json
+SuccessExitStatus=1
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

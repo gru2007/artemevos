@@ -1,0 +1,27 @@
+# Sourced by frzr-deploy (inside its `set -e` shell) after a new deployment is written.
+#
+# Easy Anti-Cheat Linux v2 wants the whole boot chain signed by the "CachyOS EAC CA":
+# the kernel already is (linux-cachyos-eac), and this puts the CachyOS-signed systemd-boot
+# from the new deployment on the ESP. frzr itself never updates the boot manager, and the
+# installer's `bootctl install` runs from the live ISO, so without this the ESP would keep
+# an unsigned systemd-boot that Secure Boot refuses once the CA is the only Linux key.
+#
+# Also turns off the boot menu editor: with it anyone at the keyboard could drop
+# lockdown=integrity / module.sig_enforce=1 (or add init=/bin/sh) without a password.
+post_install() {
+	local MOUNT_PATH="$1" SUBVOL="$2" src dst
+	src="$SUBVOL/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+	[ -f "$src" ] || return 0
+	for dst in EFI/systemd/systemd-bootx64.efi EFI/BOOT/BOOTX64.EFI; do
+		mkdir -p "$(dirname "$MOUNT_PATH/boot/$dst")"
+		if ! cmp -s "$src" "$MOUNT_PATH/boot/$dst"; then
+			cp "$src" "$MOUNT_PATH/boot/$dst.new"
+			mv -f "$MOUNT_PATH/boot/$dst.new" "$MOUNT_PATH/boot/$dst"
+			echo "installed the CachyOS-signed systemd-boot as $dst"
+		fi
+	done
+	if [ -f "$MOUNT_PATH/boot/loader/loader.conf" ] && ! grep -q '^editor' "$MOUNT_PATH/boot/loader/loader.conf"; then
+		echo "editor no" >> "$MOUNT_PATH/boot/loader/loader.conf"
+	fi
+	return 0
+}

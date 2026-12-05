@@ -12,3 +12,14 @@ polkit.addRule(function(action, subject) {
         }
     }
 });
+
+// The Fortnite app re-runs the read-only Easy Anti-Cheat check without a password.
+// (Writing Secure Boot keys still asks for it: artemevos-eac enroll goes through pkexec.)
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        subject.local && subject.active && subject.isInGroup("artemevos") &&
+        action.lookup("unit") == "artemevos-eac-status.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "restart")) {
+        return polkit.Result.YES;
+    }
+});

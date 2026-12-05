@@ -1,0 +1,527 @@
+#!/usr/bin/env python3
+"""artemevos-eac — Easy Anti-Cheat Linux v2 on artemevOS.
+
+  artemevos-eac status [--json] [--output FILE]   what EAC checks, and what is missing
+  artemevos-eac enroll [--yes]                    add the CachyOS EAC CA to the Secure Boot keys
+  artemevos-eac firmware                          reboot into the firmware (BIOS/UEFI) settings
+
+The boot chain of artemevOS is signed by CachyOS: systemd-boot and the linux-cachyos-eac
+kernel carry one signature each, from the "CachyOS EAC CA". The kernel options EAC wants
+are always on (see /usr/lib/frzr.d/bootconfig.conf). What a machine still needs:
+Secure Boot on with that CA in its db, TPM 2.0 and the IOMMU (VT-d / AMD-Vi) enabled.
+
+The checks follow eac-status from cachyos-settings, adapted to frzr (kernel and loader
+live on the frzr_efi partition, one folder per deployment).
+"""
+
+import json
+import os
+import platform
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.environ.get("ARTEMEVOS_EAC_ROOT", "")  # tests point this at a fake /sys, /proc, ESP
+CA_DER = "/usr/share/cachyos-eac/cachyos-eac-ca.der"
+CA_PEM = "/usr/share/cachyos-eac/cachyos-eac-ca.crt"
+CA_NAME = "CachyOS EAC CA"
+EFI_GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+EFI_IMAGE_SECURITY = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+LOADER_GUID = "4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+X509_GUID = bytes.fromhex("a159c0a5e494a74a87b5ab155c2bf072")  # EFI_CERT_X509_GUID, little endian
+SBCTL_DIR = "/var/lib/sbctl"
+STATUS_FILE = "/run/artemevos/eac-status.json"
+DOCS = "/usr/share/artemevos/docs/fortnite.md"
+
+# Kernel options Easy Anti-Cheat checks (CachyOS EAC_REQ). intel_iommu only matters on Intel.
+REQUIRED_OPTIONS = [
+    "lockdown=integrity",
+    "lsm=landlock,lockdown,yama,integrity,bpf",
+    "iommu.passthrough=0",
+    "intel_iommu=on",
+    "module.sig_enforce=1",
+    "sysctl.kernel.kexec_load_disabled=1",
+]
+
+
+def p(path):
+    return ROOT + path
+
+
+def read(path, mode="r"):
+    try:
+        with open(p(path), mode) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def efivar(name, guid=EFI_GLOBAL):
+    """Data of an EFI variable without its 4 attribute bytes, or None."""
+    data = read("/sys/firmware/efi/efivars/%s-%s" % (name, guid), "rb")
+    return None if data is None or len(data) < 4 else data[4:]
+
+
+def efi_flag(name):
+    data = efivar(name)
+    return None if not data else data[0] == 1
+
+
+def db_certificates():
+    """DER certificates in the Secure Boot db (EFI_SIGNATURE_LISTs of X.509 entries)."""
+    data = efivar("db", EFI_IMAGE_SECURITY) or b""
+    certs, pos = [], 0
+    while pos + 28 <= len(data):
+        sig_type = data[pos:pos + 16]
+        list_size, header_size, sig_size = struct.unpack_from("<III", data, pos + 16)
+        if list_size < 28 or pos + list_size > len(data):
+            break
+        if sig_type == X509_GUID and sig_size > 16:
+            entry = pos + 28 + header_size
+            while entry + sig_size <= pos + list_size:
+                certs.append(data[entry + 16:entry + sig_size])  # skip the owner GUID
+                entry += sig_size
+        pos += list_size
+    return certs
+
+
+def pe_signature_count(path):
+    """Number of Authenticode signatures in a PE file (its certificate table), None if unreadable."""
+    try:
+        with open(p(path), "rb") as f:
+            d = f.read()
+        pe = struct.unpack_from("<I", d, 0x3C)[0]
+        if d[pe:pe + 4] != b"PE\0\0":
+            return None
+        magic = struct.unpack_from("<H", d, pe + 24)[0]
+        dirs = pe + 24 + (112 if magic == 0x20B else 96)
+        off, size = struct.unpack_from("<II", d, dirs + 4 * 8)  # IMAGE_DIRECTORY_ENTRY_SECURITY
+        n, pos = 0, off
+        while off and pos + 8 <= off + size:
+            length = struct.unpack_from("<I", d, pos)[0]
+            if length < 8:
+                break
+            n += 1
+            pos += (length + 7) & ~7
+        return n
+    except (OSError, struct.error):
+        return None
+
+
+def run(cmd, **kw):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, **kw)
+    except OSError:
+        return None
+
+
+def signed_by_cachyos(path):
+    """(ok, reason): exactly one signature, and it verifies against the CachyOS EAC CA."""
+    n = pe_signature_count(path)
+    if n is None:
+        return False, "файл не найден или это не EFI-программа"
+    if n != 1:
+        return False, "подписей: %d, а нужна ровно одна — от CachyOS" % n
+    r = run(["sbverify", "--cert", p(CA_PEM), p(path)])
+    if r is None:
+        return False, "нет sbverify (пакет sbsigntools)"
+    if r.returncode != 0:
+        return False, "подпись не от %s" % CA_NAME
+    return True, ""
+
+
+def cmdline_value(cmdline, key):
+    """The last value of key= on the command line (the kernel uses the last one)."""
+    val = None
+    for opt in cmdline.split():
+        if opt.startswith(key + "="):
+            val = opt
+    return val
+
+
+def esp_mount():
+    """Where the frzr_efi partition is mounted (frzr keeps it on /frzr_root/boot)."""
+    for cand in ("/frzr_root/boot", "/boot", "/efi"):
+        if os.path.isdir(p(cand + "/loader")) or os.path.isdir(p(cand + "/EFI")):
+            return cand
+    return None
+
+
+def current_deployment():
+    cmdline = read("/proc/cmdline") or ""
+    for opt in cmdline.split():
+        if opt.startswith("rootflags=") and "subvol=deployments/" in opt:
+            return opt.split("subvol=deployments/", 1)[1].split(",")[0]
+    return None
+
+
+def loader_image(esp):
+    """The file systemd-boot was started from (LoaderImageIdentifier), as a path on the ESP."""
+    data = efivar("LoaderImageIdentifier", LOADER_GUID)
+    if not data:
+        return None
+    path = data.decode("utf-16-le", "ignore").rstrip("\0").replace("\\", "/")
+    return esp + ("" if path.startswith("/") else "/") + path
+
+
+def parse_eventlog(text):
+    """Hex data of the EV_EFI_VARIABLE_AUTHORITY events in tpm2_eventlog output."""
+    out, in_auth = [], False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("- EventNum:") or s.startswith("EventNum:"):
+            in_auth = False
+        elif "EV_EFI_VARIABLE_AUTHORITY" in s:
+            in_auth = True
+        elif in_auth and s.startswith("VariableData:"):
+            out.append(s.split(":", 1)[1].strip().strip('"'))
+            in_auth = False
+    return out
+
+
+def cert_cn(der):
+    try:
+        res = subprocess.run(["openssl", "x509", "-inform", "DER", "-noout", "-subject", "-nameopt", "multiline"],
+                             input=der, capture_output=True)
+        for line in res.stdout.decode(errors="ignore").splitlines():
+            if line.strip().startswith("commonName"):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+class Report:
+    def __init__(self):
+        self.items = []
+
+    def add(self, cid, state, title, hint=""):
+        self.items.append({"id": cid, "state": state, "title": title, "hint": hint})
+
+    @property
+    def failed(self):
+        return sum(1 for i in self.items if i["state"] == "fail")
+
+    @property
+    def warned(self):
+        return sum(1 for i in self.items if i["state"] == "warn")
+
+    def state(self, cid):
+        for i in self.items:
+            if i["id"] == cid:
+                return i["state"]
+        return None
+
+
+def check(eventlog_text=None):
+    """Run every check, return a Report. eventlog_text: tpm2_eventlog output (tests)."""
+    r = Report()
+    if not os.path.isdir(p("/sys/firmware/efi")):
+        r.add("uefi", "fail", "Система загружена не в режиме UEFI", "Включите UEFI (без CSM/Legacy) в настройках прошивки.")
+        return r
+
+    # --- firmware -------------------------------------------------------
+    sb, setup = efi_flag("SecureBoot"), efi_flag("SetupMode")
+    ca = read(CA_DER, "rb")
+    enrolled = bool(ca) and ca in db_certificates()
+    if setup:
+        r.add("setup_mode", "fail", "Прошивка в режиме Setup Mode — ключи Secure Boot не записаны",
+              "Запишите ключи: «Fortnite: подготовка» → Secure Boot → «Записать», или sudo artemevos-eac enroll.")
+    else:
+        r.add("setup_mode", "ok", "Ключи Secure Boot записаны")
+    if not ca:
+        r.add("ca", "fail", "Нет сертификата %s в системе" % CA_NAME, "Пакет cachyos-eac-signing-key не установлен.")
+    elif enrolled:
+        r.add("ca", "ok", "%s есть в базе Secure Boot (db)" % CA_NAME)
+    else:
+        r.add("ca", "fail", "%s нет в базе Secure Boot (db)" % CA_NAME,
+              "Запишите ключи: sudo artemevos-eac enroll (прошивка должна быть в Setup Mode).")
+    if sb:
+        r.add("secure_boot", "ok", "Secure Boot включён")
+    else:
+        r.add("secure_boot", "fail", "Secure Boot выключен",
+              "Сначала запишите ключи, потом включите Secure Boot в настройках прошивки.")
+
+    tpm = (read("/sys/class/tpm/tpm0/tpm_version_major") or "").strip()
+    if tpm == "2":
+        if os.path.isdir(p("/sys/class/tpm/tpm0/pcr-sha256")):
+            r.add("tpm", "ok", "TPM 2.0, банк SHA-256 активен")
+        elif os.path.isdir(p("/sys/class/tpm/tpm0/pcr-sha1")):
+            r.add("tpm", "warn", "TPM 2.0, но активен только банк SHA-1",
+                  "Включите банк SHA-256 в настройках прошивки, если он там есть.")
+        else:
+            r.add("tpm", "fail", "TPM 2.0 без активных банков PCR", "Включите SHA-256 в настройках TPM прошивки.")
+    else:
+        r.add("tpm", "fail", "TPM 2.0 не найден", "Включите fTPM (AMD) или PTT (Intel) в настройках прошивки.")
+
+    # --- boot files on the frzr_efi partition ---------------------------
+    esp = esp_mount()
+    dep = current_deployment()
+    if not esp:
+        r.add("boot_files", "fail", "Раздел frzr_efi не смонтирован", "Он должен быть смонтирован в /frzr_root/boot.")
+    else:
+        kernel = "%s/%s/vmlinuz-linux" % (esp, dep) if dep else None
+        if kernel and os.path.exists(p(kernel)):
+            ok, why = signed_by_cachyos(kernel)
+            r.add("kernel_signed", "ok" if ok else "fail",
+                  "Ядро подписано CachyOS" if ok else "Ядро не подходит для EAC: " + why,
+                  "" if ok else "Нужна версия artemevOS с ядром linux-cachyos-eac: sudo artemevos-update.")
+        else:
+            r.add("kernel_signed", "fail", "Не найдено ядро текущей версии на EFI-разделе", kernel or "")
+        loader = loader_image(esp) or esp + "/EFI/systemd/systemd-bootx64.efi"
+        ok, why = signed_by_cachyos(loader)
+        r.add("loader_signed", "ok" if ok else "fail",
+              "Загрузчик systemd-boot подписан CachyOS" if ok else "Загрузчик не подходит для EAC: " + why,
+              "" if ok else "Он обновляется при установке обновления; или: sudo artemevos-eac repair-boot.")
+
+    # --- running kernel -------------------------------------------------
+    release = (read("/proc/sys/kernel/osrelease") or platform.release()).strip()
+    if not release.endswith("-cachyos-eac"):
+        r.add("kernel", "fail", "Запущено ядро %s, а не linux-cachyos-eac" % release,
+              "Загрузите версию artemevOS 2 или новее (не «previous» от первой версии).")
+        return r
+    r.add("kernel", "ok", "Запущено ядро linux-cachyos-eac (%s)" % release)
+
+    cmdline = read("/proc/cmdline") or ""
+    intel = "GenuineIntel" in (read("/proc/cpuinfo") or "")
+    missing = [o for o in REQUIRED_OPTIONS
+               if (o != "intel_iommu=on" or intel) and cmdline_value(cmdline, o.split("=")[0]) != o]
+    if missing:
+        r.add("cmdline", "fail", "Не хватает параметров ядра: " + " ".join(missing),
+              "Похоже, параметры изменили в меню загрузки. Перезагрузитесь без правок.")
+    else:
+        r.add("cmdline", "ok", "Параметры ядра для EAC на месте")
+
+    lockdown = read("/sys/kernel/security/lockdown") or ""
+    r.add("lockdown", "ok" if "[integrity]" in lockdown else "fail",
+          "Lockdown в режиме integrity" if "[integrity]" in lockdown else "Lockdown не в режиме integrity")
+    lsm = read("/sys/kernel/security/lsm") or ""
+    r.add("bpf_lsm", "ok" if "bpf" in lsm.split(",") else "fail",
+          "BPF LSM активен" if "bpf" in lsm.split(",") else "BPF LSM не активен")
+    sig = (read("/sys/module/module/parameters/sig_enforce") or "").strip()
+    r.add("sig_enforce", "ok" if sig == "Y" else "fail",
+          "Проверка подписей модулей ядра включена" if sig == "Y" else "Подписи модулей ядра не проверяются")
+    kexec = (read("/proc/sys/kernel/kexec_load_disabled") or "").strip()
+    r.add("kexec", "ok" if kexec == "1" else "fail", "kexec отключён" if kexec == "1" else "kexec не отключён")
+    btf = os.path.exists(p("/sys/kernel/btf/vmlinux"))
+    r.add("btf", "ok" if btf else "fail", "BTF доступен" if btf else "Нет BTF (/sys/kernel/btf/vmlinux)")
+
+    # --- IOMMU ------------------------------------------------------------
+    groups_dir = p("/sys/kernel/iommu_groups")
+    groups = sorted(os.listdir(groups_dir)) if os.path.isdir(groups_dir) else []
+    types = {g: (read("/sys/kernel/iommu_groups/%s/type" % g) or "").strip() for g in groups}
+    if not groups:
+        r.add("iommu", "fail", "IOMMU выключен", "Включите VT-d (Intel) или AMD-Vi / IOMMU в настройках прошивки.")
+    elif not any(t in ("DMA", "DMA-FQ") for t in types.values()):
+        r.add("iommu", "fail", "IOMMU в режиме passthrough")
+    else:
+        bypass, amd_gpus = [], []
+        for g, t in types.items():
+            if t != "identity":
+                continue
+            devdir = "/sys/kernel/iommu_groups/%s/devices" % g
+            devs = sorted(os.listdir(p(devdir))) if os.path.isdir(p(devdir)) else []
+            gpu = [d for d in devs if (read("%s/%s/vendor" % (devdir, d)) or "").strip() == "0x1002"
+                   and (read("%s/%s/class" % (devdir, d)) or "").strip().startswith("0x03")]
+            (amd_gpus if gpu else bypass).append(" ".join(devs))
+        if bypass:
+            r.add("iommu", "fail", "IOMMU обходят устройства: " + ", ".join(bypass))
+        else:
+            r.add("iommu", "ok", "IOMMU включён")
+        for g in amd_gpus:
+            r.add("iommu_amdgpu", "warn", "Видеокарта AMD %s работает мимо IOMMU" % g,
+                  "Так ядро делает для AMD GPU по умолчанию; CachyOS считает это допустимым.")
+
+    # --- what verified this boot (PCR 7) -----------------------------------
+    if ca:
+        if eventlog_text is None:
+            res = run(["tpm2_eventlog", p("/sys/kernel/security/tpm0/binary_bios_measurements")])
+            eventlog_text = res.stdout if res else ""
+        if not eventlog_text:
+            r.add("pcr7", "fail", "Не удалось прочитать журнал TPM", "Нужен tpm2-tools и включённый TPM.")
+        else:
+            others, verified = [], False
+            for hexdata in parse_eventlog(eventlog_text):
+                if len(hexdata) <= 32:
+                    continue
+                try:
+                    der = bytes.fromhex(hexdata[32:])
+                except ValueError:
+                    continue
+                if der == ca:
+                    verified = True
+                else:
+                    others.append(cert_cn(der) or "запись без имени")
+            if verified:
+                r.add("pcr7", "ok", "Загрузку проверил %s" % CA_NAME)
+            elif not others:
+                r.add("pcr7", "fail", "Прошивка не проверяла подписи при загрузке",
+                      "Secure Boot выключен, или прошивка запускает файлы без проверки. На MSI: "
+                      "Secure Boot Preset → Maximum Security.")
+            else:
+                r.add("pcr7", "fail", "Загрузку проверил не %s" % CA_NAME)
+            for name in others:
+                if not name.startswith("Microsoft"):
+                    r.add("pcr7_other", "warn", "Загрузку также проверил: %s" % name)
+    return r
+
+
+def summary(r):
+    if r.failed:
+        return "Не готово: проблем — %d. Подробно: %s" % (r.failed, DOCS)
+    if r.warned:
+        return "Проверки пройдены, но есть предупреждения — EAC может их не принять."
+    return "Всё готово: система соответствует требованиям Easy Anti-Cheat Linux v2."
+
+
+def cmd_status(args):
+    as_json = "--json" in args
+    out = None
+    if "--output" in args:
+        out = args[args.index("--output") + 1]
+    if os.geteuid() != 0 and not ROOT:
+        os.execvp("sudo", ["sudo", sys.argv[0], "status"] + list(args))
+    r = check()
+    data = {"ready": r.failed == 0, "failed": r.failed, "warned": r.warned,
+            "summary": summary(r), "checks": r.items}
+    if out:
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        tmp = out + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, out)
+    if as_json:
+        print(json.dumps(data, ensure_ascii=False, indent=1))
+    elif not out:
+        marks = {"ok": "[ OK ]", "fail": "[FAIL]", "warn": "[WARN]"}
+        for i in r.items:
+            print("%s %s" % (marks[i["state"]], i["title"]))
+            if i["hint"] and i["state"] != "ok":
+                print("       " + i["hint"])
+        print()
+        print(summary(r))
+    return 1 if r.failed else 0
+
+
+def confirm(question, yes):
+    if yes:
+        return True
+    try:
+        return input(question + " [y/N] ").strip().lower() in ("y", "yes", "д", "да")
+    except EOFError:
+        return False
+
+
+def cmd_enroll(args):
+    yes = "--yes" in args or "-y" in args
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", sys.argv[0], "enroll"] + list(args))
+    if not os.path.isdir("/sys/firmware/efi"):
+        print("Система загружена не в режиме UEFI.")
+        return 1
+    ca = read(CA_DER, "rb")
+    if not ca:
+        print("Нет %s — пакет cachyos-eac-signing-key не установлен." % CA_DER)
+        return 1
+    if not shutil.which("sbctl"):
+        print("Нет sbctl.")
+        return 1
+    setup = efi_flag("SetupMode")
+    if not setup and ca in db_certificates():
+        print("%s уже есть в базе Secure Boot." % CA_NAME)
+        print("Осталось включить Secure Boot в настройках прошивки: artemevos-eac firmware")
+        return 0
+
+    # sbctl reads extra certificates from its custom folder; the package puts the CA under
+    # /var, which an artemevOS image does not carry, so put it there ourselves.
+    custom = os.path.join(SBCTL_DIR, "keys/custom/db")
+    os.makedirs(custom, exist_ok=True)
+    shutil.copyfile(CA_DER, os.path.join(custom, "cachyos-eac-ca.der"))
+
+    vendor = (read("/sys/class/dmi/id/board_vendor") or "").strip().lower()
+    if setup:
+        flags = ["--microsoft", "--custom"]
+        # ASUS and Gigabyte can end up with duplicate keys and a Secure Boot violation
+        if efivar("dbDefault") is not None and not any(v in vendor for v in ("asus", "gigabyte")):
+            flags.append("--firmware-builtin")
+        print("Прошивка в режиме Setup Mode. Будут записаны: ваши собственные ключи (PK/KEK),")
+        print("ключи Microsoft (Windows и прошивки видеокарт продолжат загружаться)")
+        print("и %s (ядро и загрузчик artemevOS)." % CA_NAME)
+        print("BitLocker в Windows может один раз попросить ключ восстановления — держите его под рукой.")
+        if "micro-star" in vendor:
+            print("Платы MSI: в настройках Secure Boot поставьте Image Execution Policy → Deny Execute"
+                  " (или Secure Boot Preset → Maximum Security), иначе прошивка не проверяет подписи.")
+        if not confirm("Записать ключи?", yes):
+            print("Отменено.")
+            return 1
+        if not os.path.exists(os.path.join(SBCTL_DIR, "keys/PK/PK.key")):
+            subprocess.run(["sbctl", "create-keys"], check=True)
+        res = subprocess.run(["sbctl", "enroll-keys"] + flags)
+    elif os.path.exists(os.path.join(SBCTL_DIR, "keys/KEK/KEK.key")):
+        print("Ключи Secure Boot уже записаны через sbctl — добавляю %s в db." % CA_NAME)
+        if not confirm("Добавить?", yes):
+            print("Отменено.")
+            return 1
+        res = subprocess.run(["sbctl", "enroll-keys", "--append", "--partial", "db", "--custom",
+                              "--ignore-immutable"])
+    else:
+        print("Прошивка не в режиме Setup Mode, а своих ключей sbctl нет — добавить сертификат нельзя.")
+        print("Перезагрузитесь в настройки прошивки (artemevos-eac firmware), в разделе Secure Boot")
+        print("удалите ключи (Clear/Delete Secure Boot keys, «Reset to Setup Mode»), Secure Boot оставьте")
+        print("выключенным, загрузите artemevOS и запустите эту команду снова.")
+        return 2
+    if res.returncode != 0:
+        print("sbctl не смог записать ключи (код %d). Прошивка их не приняла — см. %s" % (res.returncode, DOCS))
+        return 1
+    if ca not in db_certificates():
+        print("Ключи записаны, но %s в db не появился. См. %s" % (CA_NAME, DOCS))
+        return 1
+    print()
+    print("Готово: %s записан." % CA_NAME)
+    print("Теперь включите Secure Boot в настройках прошивки: artemevos-eac firmware")
+    subprocess.run(["systemctl", "start", "artemevos-eac-status.service"], capture_output=True)
+    return 0
+
+
+def cmd_repair_boot(args):
+    """Put the CachyOS-signed systemd-boot on the ESP now (normally done on every update)."""
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", sys.argv[0], "repair-boot"] + list(args))
+    src = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed"
+    esp = esp_mount()
+    if not esp or not os.path.exists(src):
+        print("Нет EFI-раздела или подписанного systemd-boot.")
+        return 1
+    for dst in ("EFI/systemd/systemd-bootx64.efi", "EFI/BOOT/BOOTX64.EFI"):
+        path = os.path.join(esp, dst)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".new"
+        shutil.copyfile(src, tmp)
+        os.replace(tmp, path)
+        print("Обновлён " + path)
+    return 0
+
+
+def main(argv):
+    # sbctl and friends write straight to the same stdout: keep our lines in order with theirs
+    sys.stdout.reconfigure(line_buffering=True)
+    cmd = argv[1] if len(argv) > 1 else "status"
+    args = argv[2:]
+    if cmd == "status":
+        return cmd_status(args)
+    if cmd == "enroll":
+        return cmd_enroll(args)
+    if cmd == "repair-boot":
+        return cmd_repair_boot(args)
+    if cmd == "firmware":
+        print("Перезагрузка в настройки прошивки…")
+        return subprocess.run(["systemctl", "reboot", "--firmware-setup"]).returncode
+    print(__doc__.split("\n\n")[1] if cmd in ("-h", "--help", "help") else "usage: artemevos-eac status|enroll|firmware|repair-boot")
+    return 0 if cmd in ("-h", "--help", "help") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

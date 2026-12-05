@@ -35,6 +35,8 @@ IMAGE_REPO=<owner>/<repo> ./build-local.sh          # всё: пакеты + о�
 ```bash
 python3 tests/test_greeter.py     # экран выбора: навигация, greetd IPC, видеофон, рендер в tests/out/
 python3 tests/test_btpair.py      # определение геймпадов по Bluetooth-классу / имени
+python3 tests/test_eac.py         # проверки Easy Anti-Cheat (artemevos-eac) на поддельных /sys и /proc
+python3 tests/test_fortnite.py    # приложение Fortnite: скачивание лаунчера, ярлык Steam (shortcuts.vdf)
 tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
 tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана запущенной ВМ
 ```
@@ -46,7 +48,7 @@ tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана 
 
 `.github/workflows/build.yml`:
 
-1. **tests** — тесты экрана выбора и btpair, shellcheck.
+1. **tests** — тесты экрана выбора, btpair, EAC и приложения Fortnite, синтаксис Python, shellcheck.
 2. **build** — пакеты → образ → ISO → `oras push` в `ghcr.io/<owner>/<repo>` → Release с ISO.
 
 | Ветка | Тег образа |
@@ -72,6 +74,19 @@ frzr берёт имя до первой точки.
 | действие при обновлении | `rootfs/usr/lib/frzr.d/<имя>.migration` с функцией `post_install` |
 | настройку GNOME по умолчанию | `rootfs/etc/dconf/db/local.d/00-artemevos` или `rootfs/usr/share/glib-2.0/schemas/90-artemevos.gschema.override` |
 | sysctl / udev / переменные окружения | `rootfs/usr/lib/sysctl.d/`, `rootfs/usr/lib/udev/rules.d/`, `rootfs/usr/lib/environment.d/` |
+
+## Ядро и подписи (Easy Anti-Cheat)
+
+- Ядро — `linux-cachyos-eac` (`KERNEL_PACKAGE` в `manifest`), без headers. Его `vmlinuz` и все
+  модули подписаны CachyOS. **Не переподписывайте их** (`sbctl sign` и т.п.): EAC принимает
+  только одну подпись, CachyOS EAC CA. `build-image.sh` останавливает сборку, если у ядра или у
+  `systemd-bootx64.efi.signed` не ровно одна подпись от этого CA.
+- DKMS и любые сторонние модули не загрузятся (`module.sig_enforce=1`). Подписанные варианты:
+  `linux-cachyos-eac-nvidia-open`, `-nvidia-580xx`, `-zfs`, `-r8125`.
+- Подписанный systemd-boot (`systemd-boot-cachyos-signed`) кладёт на EFI-раздел миграция
+  `rootfs/usr/lib/frzr.d/40-artemevos-secureboot.migration`, при установке и каждом обновлении.
+- Параметры ядра для EAC — в `rootfs/usr/lib/frzr.d/bootconfig.conf`; тест
+  `tests/test_eac.py` проверяет, что там есть все обязательные.
 
 ## Устройство репозитория
 

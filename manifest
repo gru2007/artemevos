@@ -2,7 +2,7 @@
 # artemevOS image manifest — sourced by build-image.sh, the CI workflow and the installer build.
 # Everything that defines *what* goes into the image lives here.
 
-export VERSION="1"
+export VERSION="2"
 export SYSTEM_DESC="artemevOS"
 export SYSTEM_NAME="artemevos"
 export USERNAME="ruslan"
@@ -22,42 +22,51 @@ export TIMEZONE="Asia/Vladivostok"
 export LOCALES="en_US.UTF-8 ru_RU.UTF-8"
 export LANG_DEFAULT="ru_RU.UTF-8"
 
-# CachyOS kernel (BORE scheduler, x86-64-v3 build). Comes from the CachyOS repos.
-export KERNEL_PACKAGE="linux-cachyos"
+# CachyOS kernel for Easy Anti-Cheat Linux v2 (Fortnite): the regular CachyOS kernel
+# (BORE, x86-64-v3), signed by the "CachyOS EAC CA" together with every module. EAC only
+# accepts a kernel carrying that one signature, so the image must never re-sign it, and no
+# DKMS / out-of-tree module may be added (module.sig_enforce=1 would refuse to load it).
+# Signed out-of-tree modules exist as linux-cachyos-eac-{nvidia-open,nvidia-580xx,zfs,r8125}.
+export KERNEL_PACKAGE="linux-cachyos-eac"
+# No headers: CachyOS says not to install linux-cachyos-eac-headers (nothing to build against).
+export KERNEL_HEADERS=""
 
 # ---------------------------------------------------------------------------
 # Packages from the CachyOS / Arch repositories
 # ---------------------------------------------------------------------------
 export PACKAGES="\
 	accountsservice \
-	antimicrox \
-	avahi \
 	alsa-firmware \
 	alsa-utils \
-	android-tools \
 	amd-ucode \
 	amdgpu_top \
 	ananicy-cpp \
+	android-tools \
+	antimicrox \
+	avahi \
+	baobab \
+	base-devel \
 	bash-completion \
 	bluez \
-	bluez-utils \
 	bluez-hid2hci \
+	bluez-utils \
 	btop \
 	btrfs-progs \
 	cachyos-ananicy-rules \
-	cachyos-gaming-meta \
+	cachyos-eac-signing-key \
+	cachyos-fish-config \
 	cachyos-gaming-applications \
+	cachyos-gaming-meta \
 	cachyos-settings \
 	cachyos-wallpapers \
-	cachyos-fish-config \
 	cage \
 	chromium \
 	cloudflared \
 	cpupower \
 	distrobox \
+	dmidecode \
 	docker \
 	docker-compose \
-	dmidecode \
 	dosfstools \
 	efibootmgr \
 	ethtool \
@@ -71,6 +80,7 @@ export PACKAGES="\
 	file-roller \
 	fish \
 	flatpak \
+	fuse2 \
 	fwupd \
 	gamescope \
 	gamescope-session-cachyos \
@@ -91,8 +101,6 @@ export PACKAGES="\
 	gnome-tweaks \
 	gnome-user-share \
 	gparted \
-	baobab \
-	base-devel \
 	greetd \
 	greetd-tuigreet \
 	gst-libav \
@@ -100,6 +108,7 @@ export PACKAGES="\
 	gst-plugin-va \
 	gst-plugins-bad \
 	gst-plugins-ugly \
+	gtk4 \
 	gvfs \
 	gvfs-afc \
 	gvfs-mtp \
@@ -115,6 +124,7 @@ export PACKAGES="\
 	lib32-mesa \
 	lib32-opencl-mesa \
 	lib32-vulkan-radeon \
+	libadwaita \
 	libva-utils \
 	linux-firmware \
 	lm_sensors \
@@ -136,8 +146,8 @@ export PACKAGES="\
 	noto-fonts-cjk \
 	noto-fonts-emoji \
 	nss-mdns \
-	opencl-mesa \
 	ntfs-3g \
+	opencl-mesa \
 	openssh \
 	p7zip \
 	papers \
@@ -154,12 +164,15 @@ export PACKAGES="\
 	python \
 	python-dbus-next \
 	python-evdev \
+	python-gobject \
 	python-pygame \
 	python-pyudev \
 	qt6-wayland \
 	remmina \
 	ripgrep \
 	rsync \
+	sbctl \
+	sbsigntools \
 	scx-scheds \
 	showtime \
 	smartmontools \
@@ -168,8 +181,10 @@ export PACKAGES="\
 	steamos-manager \
 	sudo \
 	sushi \
+	systemd-boot-cachyos-signed \
 	telegram-desktop \
 	tmux \
+	tpm2-tools \
 	transmission-gtk \
 	ttf-dejavu \
 	ttf-liberation \
@@ -184,8 +199,8 @@ export PACKAGES="\
 	waydroid \
 	wget \
 	which \
-	wireplumber \
 	wireless-regdb \
+	wireplumber \
 	wl-clipboard \
 	xdg-desktop-portal \
 	xdg-desktop-portal-gnome \
@@ -232,6 +247,8 @@ export SERVICES="\
 	artemevos-cloudflared \
 	koala-mihomo \
 	plugin_loader \
+	artemevos-eac-status \
+	artemevos-writable-dirs \
 "
 
 export USER_SERVICES="\

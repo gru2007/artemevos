@@ -1,0 +1,22 @@
+#!/bin/bash
+# Overlay /opt and /usr/local with a persistent upper layer in /var (see artemevos-writable-dirs.service).
+set -u
+base=/var/lib/artemevos/overlay
+action=${1:-mount}
+for dir in /opt /usr/local; do
+	name=${dir#/}; name=${name//\//-}
+	if [ "$action" = umount ]; then
+		mountpoint -q "$dir" && umount -l "$dir"
+		continue
+	fi
+	# already mounted, or already writable (root unlocked with artemevos-unlock)
+	mountpoint -q "$dir" && continue
+	if touch "$dir/.artemevos-rw-test" 2>/dev/null; then
+		rm -f "$dir/.artemevos-rw-test"
+		continue
+	fi
+	mkdir -p "$base/$name/upper" "$base/$name/work" || continue
+	mount -t overlay overlay -o "lowerdir=$dir,upperdir=$base/$name/upper,workdir=$base/$name/work" "$dir" \
+		|| echo "could not make $dir writable" >&2
+done
+exit 0

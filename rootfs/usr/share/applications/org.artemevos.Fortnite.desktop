@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Fortnite: подготовка
+Name[en]=Fortnite setup
+Comment=Easy Anti-Cheat, Secure Boot и Epic Games Launcher в одном месте
+Comment[en]=Easy Anti-Cheat readiness, Secure Boot keys and the Epic Games Launcher
+Exec=artemevos-fortnite
+Icon=applications-games
+Terminal=false
+Categories=Game;System;
+Keywords=fortnite;epic;eac;anticheat;secureboot;
+StartupNotify=true

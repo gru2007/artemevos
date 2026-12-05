@@ -94,7 +94,7 @@ sed -i '/CheckSpace/s/^/#/g' /etc/pacman.conf
 pacman --noconfirm -Syy
 
 # kernel first (initramfs is regenerated explicitly at the end)
-pacman --noconfirm -S --overwrite "*" "\${KERNEL_PACKAGE}" "\${KERNEL_PACKAGE}-headers"
+pacman --noconfirm -S --overwrite "*" "\${KERNEL_PACKAGE}" \${KERNEL_HEADERS-"\${KERNEL_PACKAGE}-headers"}
 
 # pipewire-jack replaces jack2
 pacman --noconfirm -Rdd jack2 2>/dev/null || true
@@ -207,6 +207,16 @@ postinstallhook
 KVER=\$(ls /usr/lib/modules | head -1)
 mkinitcpio -k "\${KVER}" -c /etc/mkinitcpio.conf -g /boot/initramfs-linux.img
 cp "/usr/lib/modules/\${KVER}/vmlinuz" /boot/vmlinuz-linux
+# The EAC kernel and the systemd-boot frzr puts on the ESP must carry exactly one signature,
+# CachyOS's (Easy Anti-Cheat refuses anything else). Stop the build if that is not so.
+if [ -f /usr/share/cachyos-eac/cachyos-eac-ca.crt ]; then
+	for f in /boot/vmlinuz-linux /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed; do
+		sbverify --cert /usr/share/cachyos-eac/cachyos-eac-ca.crt "\$f" \
+			|| { echo "ERROR: \$f is not signed by the CachyOS EAC CA"; exit 1; }
+		n=\$(sbverify --list "\$f" | grep -c '^signature')
+		[ "\$n" = 1 ] || { echo "ERROR: \$f has \$n signatures, EAC needs exactly one"; exit 1; }
+	done
+fi
 rm -f /boot/vmlinuz-\${KERNEL_PACKAGE} /boot/initramfs-\${KERNEL_PACKAGE}*.img
 # keep kernel hooks from rebuilding into the read-only root later
 rm -f /etc/mkinitcpio.d/\${KERNEL_PACKAGE}.preset

@@ -28,6 +28,12 @@ Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
 
 ## Features
 
+- **Fortnite with Easy Anti-Cheat Linux v2** (since version 2). The kernel is
+  `linux-cachyos-eac`: it and every module are signed by CachyOS, and so is systemd-boot.
+  Lockdown, BPF LSM, IOMMU, signed-modules-only and no kexec are always on. The
+  **"Fortnite setup"** app checks every EAC requirement, writes the Secure Boot keys (yours,
+  Microsoft's so Windows keeps booting, and the CachyOS EAC CA) and installs the official Epic
+  Games Launcher with a Steam shortcut for game mode. → [docs/fortnite.md](docs/fortnite.md) (RU)
 - **Mode picker** (greetd + a custom pygame greeter) with an animated wallpaper
   (sddm-astronaut "hyprland_kath" theme). Works with a gamepad, keyboard or mouse and remembers
   the last mode. Reboot, power off and **"Windows"** buttons — the last one reboots straight
@@ -41,11 +47,14 @@ Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
 - **From SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
   **OS updates from inside Steam** (Settings → System) go through frzr, including the
   stable/testing channel switch.
-- **CachyOS:** `linux-cachyos` kernel (x86-64-v3), `cachyos-settings`, ananicy-cpp,
+- **CachyOS:** `linux-cachyos-eac` kernel (x86-64-v3, BORE), `cachyos-settings`, ananicy-cpp,
   proton-cachyos, GameMode, MangoHud, lsfg-vk, **LACT** for GPU overclocking and undervolting.
 - **One-step rollback:** the previous version stays in the boot menu (hold Space while booting).
 - **Live testing:** `artemevos-unlock` makes the root writable; `pacman` and `yay` work until
   the next update brings back a clean image.
+- **Hardened:** kernel lockdown (integrity), signed kernel modules only, IOMMU DMA
+  protection, no boot-menu editing, sysctl hardening (hidden kernel pointers and dmesg,
+  root-only eBPF, limited SysRq, no ICMP redirects).
 - **SSH** with password or key; `ufw` blocks incoming traffic except SSH, mDNS, Steam Remote
   Play and KDE Connect.
 - `/home`, `/var` and your `/etc` changes survive updates.
@@ -62,12 +71,14 @@ On an installed system they are in `/usr/share/artemevos/docs`.
 
 1. Download the ISO from [Releases](../../releases) and write it to a USB stick
    (`sudo dd if=artemevos-*.iso of=/dev/sdX bs=4M status=progress`, Ventoy or Fedora Media Writer).
-2. Boot it in **UEFI** mode (Secure Boot off).
+2. Boot it in **UEFI** mode (Secure Boot off; turn it on afterwards with the Fortnite setup app).
 3. The installer asks for network, target disk (**it will be wiped**), a password (for `sudo`
    and SSH) and, optionally, a GitHub login to import SSH keys from.
 4. After the reboot you land on the mode picker.
 
 Requirements: UEFI, an x86-64-v3 CPU (Intel Haswell / AMD Zen or newer), a 60 GB+ disk.
+For Fortnite also TPM 2.0, Secure Boot and an IOMMU (VT-d / AMD-Vi); AMD GPU or an NVIDIA
+GPU with CachyOS's signed EAC driver (not in the image yet).
 
 ## Everyday use
 
@@ -76,6 +87,7 @@ Requirements: UEFI, an x86-64-v3 CPU (Intel Haswell / AMD Zen or newer), a 60 GB
 | Update the system | Steam → Settings → System, or `sudo artemevos-update` |
 | Automatic updates | `frzr-autoupdate.timer` daily; the new version starts on next boot |
 | Roll back | hold Space while booting → "… (previous)" |
+| Fortnite / EAC readiness | "Fortnite setup" app, or `sudo artemevos-eac status` |
 | Install an app | GNOME Software / `flatpak install`; long-lived dev tools and AUR → `distrobox` |
 | Try a package live | `artemevos-unlock`, then `sudo pacman -S` / `yay -S` (until the next update) |
 | Mode picker from GNOME | "Mode picker" icon or `artemevos-session menu` |

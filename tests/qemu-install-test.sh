@@ -3,6 +3,8 @@
 #   tests/qemu-install-test.sh <artemevos.iso> [workdir]
 # Needs: qemu, KVM, edk2-ovmf, bsdtar. For SSH checks build the ISO with tests/authorized_keys.
 # PHASE=install|boot|all (default all). PHASE=boot runs the installed VM in the foreground.
+# EAC=1: a machine like the ones Easy Anti-Cheat wants — Secure Boot capable OVMF (starts in
+# Setup Mode, no keys), a TPM 2.0 (swtpm) and an Intel IOMMU. Needs swtpm.
 set -euo pipefail
 ISO=$(realpath "$1")
 W=${2:-$(mktemp -d /tmp/artemevos-vm.XXXX)}
@@ -12,7 +14,23 @@ OVMF_CODE=$(first /usr/share/edk2/x64/OVMF_CODE.4m.fd /usr/share/edk2-ovmf/x64/O
 OVMF_VARS=$(first /usr/share/edk2/x64/OVMF_VARS.4m.fd /usr/share/edk2-ovmf/x64/OVMF_VARS.4m.fd /usr/share/edk2-ovmf/x64/OVMF_VARS.fd)
 [ -n "$OVMF_CODE" ] || { echo "OVMF not found (install edk2-ovmf)"; exit 1; }
 
-common=(-enable-kvm -cpu host -smp 4 -m 6G -machine q35
+machine=(-machine q35)
+eac=()
+if [ "${EAC:-0}" = 1 ]; then
+	OVMF_CODE=$(first /usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd /usr/share/edk2-ovmf/x64/OVMF_CODE.secboot.4m.fd)
+	[ -n "$OVMF_CODE" ] || { echo "Secure Boot OVMF not found"; exit 1; }
+	machine=(-machine q35,smm=on,kernel-irqchip=split -global driver=cfi.pflash01,property=secure,value=on)
+	mkdir -p "$W/tpm"
+	if ! [ -S "$W/swtpm.sock" ] || ! pgrep -f "swtpm.*$W/swtpm.sock" >/dev/null; then
+		rm -f "$W/swtpm.sock"
+		swtpm socket --tpm2 --tpmstate dir="$W/tpm" --ctrl type=unixio,path="$W/swtpm.sock" --daemon
+		sleep 1
+	fi
+	eac=(-chardev socket,id=chrtpm,path="$W/swtpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm
+		-device tpm-tis,tpmdev=tpm0 -device intel-iommu,intremap=on,caching-mode=on)
+fi
+
+common=(-enable-kvm -cpu host -smp 4 -m 6G "${machine[@]}" "${eac[@]}"
 	-drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE"
 	-drive if=pflash,format=raw,file="$W/vars.fd"
 	-drive file="$W/disk.qcow2",if=virtio,format=qcow2

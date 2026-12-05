@@ -1,0 +1,21 @@
+[Unit]
+Description=Writable /opt and /usr/local (kept across updates)
+Documentation=file:///usr/share/artemevos/docs/updates.md
+# Third-party installers (the Easy Anti-Cheat service among them, it was made for
+# Bazzite where these are writable) expect to write here. The image's own files stay
+# visible below; what is added or changed lives in /var/lib/artemevos/overlay and
+# survives updates, like /etc does.
+DefaultDependencies=no
+RequiresMountsFor=/var
+Before=local-fs.target systemd-tmpfiles-setup.service
+Conflicts=umount.target
+Before=umount.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/artemevos/writable-dirs mount
+ExecStop=/usr/lib/artemevos/writable-dirs umount
+
+[Install]
+WantedBy=local-fs.target

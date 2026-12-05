@@ -1,0 +1,3 @@
+# /dev/ntsync (loaded by cachyos-settings): Proton/GE-Proton use it for Windows sync
+# primitives — faster than esync/fsync. Make sure every user may open it.
+KERNEL=="ntsync", MODE="0666"
