@@ -14,7 +14,7 @@ manifest ──► Dockerfile (контейнер на cachyos-v3)
                    → artemevos-<версия>.img.tar.xz   (формат frzr)
                         │
                         ├─ oras push ghcr.io/<репо>:<версия> + тег канала (CI)
-                        └─ installer/build-iso.sh → artemevos-*.iso (archiso releng + мастер)
+                        └─ отдельный install-media → artemevos-*.iso (необязательно, офлайн)
 ```
 
 ## Локально
@@ -22,10 +22,11 @@ manifest ──► Dockerfile (контейнер на cachyos-v3)
 Нужны Linux, Docker (или Podman с `ENGINE=podman`) и процессор x86-64-v3.
 
 ```bash
-IMAGE_REPO=<owner>/<repo> ./build-local.sh          # всё: пакеты + образ + ISO → ./output
+IMAGE_REPO=<owner>/<repo> ./build-local.sh          # пакеты + образ ОС → ./output
 ./build-local.sh pkgs                               # только пакеты
 ./build-local.sh image                              # только образ
-./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO с вшитым образом
+git clone https://github.com/gru2007/install-media.git ../install-media
+./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO через соседний install-media
 ```
 
 Образ собирается 30–60 минут, нужно около 40 ГБ свободного места.
@@ -37,11 +38,11 @@ python3 tests/test_greeter.py     # экран выбора: навигация,
 python3 tests/test_btpair.py      # определение геймпадов по Bluetooth-классу / имени
 python3 tests/test_eac.py         # проверки Easy Anti-Cheat (artemevos-eac) на поддельных /sys и /proc
 python3 tests/test_fortnite.py    # приложение Fortnite: скачивание лаунчера, ярлык Steam (shortcuts.vdf)
-tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
-tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана запущенной ВМ
+../install-media/tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
+../install-media/tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана запущенной ВМ
 ```
 
-Для SSH-проверок в ВМ положите публичный ключ в `tests/authorized_keys` до сборки ISO —
+Для SSH-проверок в ВМ положите публичный ключ в `../install-media/tests/authorized_keys` до сборки ISO —
 автоматическая установка добавит его пользователю.
 
 ## CI (GitHub Actions)
@@ -49,7 +50,12 @@ tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана 
 `.github/workflows/build.yml`:
 
 1. **tests** — тесты экрана выбора, btpair, EAC и приложения Fortnite, синтаксис Python, shellcheck.
-2. **build** — пакеты → образ → ISO → `oras push` в `ghcr.io/<owner>/<repo>` → Release с ISO.
+2. **build** — пакеты → образ → `oras push` в `ghcr.io/<owner>/<repo>` → Release с метаданными.
+
+ISO, исходники мастера, QEMU-проверки и отдельные Releases находятся в
+**[gru2007/install-media](https://github.com/gru2007/install-media)**. Этот репозиторий не требует
+пересборки ОС: сетевой ISO разворачивает актуальный образ выбранного канала.
+`./build-local.sh iso` — сокращение для соседнего checkout; другой путь задаётся `INSTALLER_DIR`.
 
 | Ветка | Тег образа |
 |---|---|
@@ -104,7 +110,14 @@ rootfs/                  файлы поверх системы
   usr/bin/                 artemevos-session/-update, steamos-*, holo-*, ds4fix
   usr/lib/frzr.d/          параметры ядра, миграции (пункт «previous» в меню загрузки)
   usr/lib/systemd/system/  службы artemevOS
-installer/               archiso + мастер install.sh
 docs/                    эта документация (в системе — /usr/share/artemevos/docs)
-tests/                   тесты и QEMU
+tests/                   тесты экрана выбора, btpair, EAC и Fortnite
 ```
+
+## Состав игрового окружения
+
+Зависимости `cachyos-gaming-meta` и `cachyos-gaming-applications` перечислены в `manifest`
+явно: сохранены все компоненты, кроме `proton-cachyos-slr` и `wine-cachyos-opt`.
+Обычный Wine, Winetricks, Protontricks, Heroic, Lutris, Faugus, OpenCL и компиляторы остаются.
+При появлении одного из исключённых пакетов сборка завершится ошибкой.
+Proton можно установить средствами Steam.
