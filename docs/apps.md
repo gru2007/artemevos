@@ -43,7 +43,7 @@ Docker тоже есть (`docker`, `docker compose`); пользователь 
 
 ## В составе системы
 
-Уже установлено: Steam, Gamescope, MangoHud, GameMode, Proton-CachyOS, lsfg-vk, LACT,
+Уже установлено: Steam, Gamescope, MangoHud, GameMode, lsfg-vk, LACT,
 SteamTinkerLaunch, AntiMicroX, Chromium, Telegram, Remmina, Transmission, GParted,
 Koala Clash, playit, cloudflared, Docker, distrobox, Waydroid, расширение GNOME **Hanabi**
 (живые обои: включите в «Расширения» и выберите видео — например, тот же
@@ -51,6 +51,9 @@ Koala Clash, playit, cloudflared, Docker, distrobox, Waydroid, расширен�
 
 Не хватает пакета в самой системе — добавьте его в `PACKAGES` (или `AUR_PACKAGES`) в `manifest`
 и сделайте push. Новая версия придёт обновлением.
+
+Proton устанавливается средствами Steam. `proton-cachyos-slr` и `wine-cachyos-opt`
+в базовый образ не входят; обычный Wine, Winetricks и Protontricks сохранены.
 
 ## Decky Loader
 
