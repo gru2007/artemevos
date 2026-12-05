@@ -119,5 +119,6 @@ tests/                   тесты экрана выбора, btpair, EAC и Fo
 Зависимости `cachyos-gaming-meta` и `cachyos-gaming-applications` перечислены в `manifest`
 явно: сохранены все компоненты, кроме `proton-cachyos-slr` и `wine-cachyos-opt`.
 Обычный Wine, Winetricks, Protontricks, Heroic, Lutris, Faugus, OpenCL и компиляторы остаются.
+Настройка `kernel.split_lock_mitigate=0`, ранее поставляемая метапакетом, сохранена в `rootfs/`.
 При появлении одного из исключённых пакетов сборка завершится ошибкой.
 Proton можно установить средствами Steam.

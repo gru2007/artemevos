@@ -213,6 +213,7 @@ export PACKAGES="\
 # bring those two large compatibility tools back. Other gaming components stay.
 # lib32-ocl-icd already provides the virtual lib32-opencl-icd-loader dependency.
 # Keep rtkit explicitly: Proton used to be its only required reverse dependency.
+# rootfs/usr/lib/sysctl.d/99-splitlock.conf preserves the meta package's sysctl.
 export PACKAGES="${PACKAGES} \
 	alsa-plugins \
 	giflib \
