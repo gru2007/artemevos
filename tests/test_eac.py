@@ -196,6 +196,15 @@ class EACChecks(unittest.TestCase):
         for o in eac.REQUIRED_OPTIONS:
             self.assertIn(o, opts)
 
+    def test_unlock_efivars_for_leftover_keys(self):
+        # Setup Mode with the old KEK and db still there (Lenovo): sbctl needs them writable
+        efivar("KEK", GLOBAL, b"old-kek")
+        calls = []
+        eac.run = lambda cmd, **kw: calls.append(cmd) or types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        paths = eac.unlock_efivars()
+        self.assertEqual([os.path.basename(x) for x in paths], ["KEK-" + GLOBAL, "db-" + DB])
+        self.assertEqual(calls, [["chattr", "-i"] + paths])
+
     def test_status_json_file(self):
         out = os.path.join(FAKE, "run/eac.json")
         real = eac.check

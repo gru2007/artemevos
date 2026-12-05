@@ -117,6 +117,25 @@ def run(cmd, **kw):
         return None
 
 
+SECURE_BOOT_VARS = [("PK", EFI_GLOBAL), ("KEK", EFI_GLOBAL), ("db", EFI_IMAGE_SECURITY),
+                    ("dbx", EFI_IMAGE_SECURITY)]
+
+
+def unlock_efivars():
+    """Let sbctl overwrite the Secure Boot variables.
+
+    The kernel marks efivarfs files immutable so that a stray `rm` cannot brick a board.
+    Firmware reset to Setup Mode often keeps its old KEK and db (Lenovo does), and sbctl
+    refuses to touch immutable files. The flag comes back on the next boot."""
+    paths = [p("/sys/firmware/efi/efivars/%s-%s" % v) for v in SECURE_BOOT_VARS]
+    paths = [x for x in paths if os.path.exists(x)]
+    if paths:
+        res = run(["chattr", "-i"] + paths)
+        if res is None or res.returncode != 0:
+            print("Не удалось снять защиту с переменных EFI: %s" % (res.stderr.strip() if res else "нет chattr"))
+    return paths
+
+
 def signed_by_cachyos(path):
     """(ok, reason): exactly one signature, and it verifies against the CachyOS EAC CA."""
     n = pe_signature_count(path)
@@ -459,12 +478,14 @@ def cmd_enroll(args):
             return 1
         if not os.path.exists(os.path.join(SBCTL_DIR, "keys/PK/PK.key")):
             subprocess.run(["sbctl", "create-keys"], check=True)
+        unlock_efivars()
         res = subprocess.run(["sbctl", "enroll-keys"] + flags)
     elif os.path.exists(os.path.join(SBCTL_DIR, "keys/KEK/KEK.key")):
         print("Ключи Secure Boot уже записаны через sbctl — добавляю %s в db." % CA_NAME)
         if not confirm("Добавить?", yes):
             print("Отменено.")
             return 1
+        unlock_efivars()
         res = subprocess.run(["sbctl", "enroll-keys", "--append", "--partial", "db", "--custom",
                               "--ignore-immutable"])
     else:
