@@ -17,6 +17,8 @@ cd "$(dirname "$(realpath "$0")")"
 OUTPUT_DIR=${OUTPUT_DIR:-$(pwd)/output}
 
 source ./manifest
+# shellcheck source=build-tools/pacman.sh
+source ./build-tools/pacman.sh
 
 if [ -z "${SYSTEM_NAME}" ] || [ -z "${VERSION}" ]; then
 	echo "SYSTEM_NAME and VERSION must be set in manifest"
@@ -63,8 +65,14 @@ mount -t btrfs -o loop,compress-force=zstd:15 "${BUILD_IMG}" "${MOUNT_PATH}"
 btrfs subvolume create "${BUILD_PATH}"
 
 # Bootstrap with our repositories, using the builder's (populated) keyring.
-pacstrap -c -C rootfs/etc/pacman.conf "${BUILD_PATH}" \
-	base cachyos-keyring cachyos-mirrorlist cachyos-v3-mirrorlist
+bootstrap() {
+	# pacstrap uses -Sy, so discard only the temporary target's sync databases
+	# before retrying against a different mirror. Keep verified cached packages.
+	rm -f "${BUILD_PATH}"/var/lib/pacman/sync/*.db*
+	pacstrap -c -C rootfs/etc/pacman.conf "${BUILD_PATH}" \
+		base cachyos-keyring cachyos-mirrorlist cachyos-v3-mirrorlist
+}
+build_retry_repo bootstrap
 
 # mirror lists from the builder
 mkdir -p "${BUILD_PATH}/etc/pacman.d"
@@ -72,6 +80,7 @@ cp /etc/pacman.d/*mirrorlist "${BUILD_PATH}/etc/pacman.d/"
 
 # overlay + build inputs
 cp -R manifest rootfs/. "${BUILD_PATH}/"
+install -Dm644 build-tools/pacman.sh "${BUILD_PATH}/tmp/artemevos-build-pacman.sh"
 mkdir -p "${BUILD_PATH}/local_pkgs" "${BUILD_PATH}/aur_pkgs"
 cp -v pkgs/*.pkg.tar* "${BUILD_PATH}/local_pkgs/" 2>/dev/null || true
 cp -v aur-pkgs/*.pkg.tar* "${BUILD_PATH}/aur_pkgs/" 2>/dev/null || true
@@ -82,6 +91,7 @@ set -e
 set -x
 
 source /manifest
+source /tmp/artemevos-build-pacman.sh
 
 pacman-key --init
 pacman-key --populate archlinux cachyos
@@ -91,15 +101,14 @@ for l in \${LOCALES}; do sed -i "/^#\${l}/s/^#//" /etc/locale.gen; done
 locale-gen
 
 sed -i '/CheckSpace/s/^/#/g' /etc/pacman.conf
-pacman --noconfirm -Syy
 
 # kernel first (initramfs is regenerated explicitly at the end)
-pacman --noconfirm -S --overwrite "*" "\${KERNEL_PACKAGE}" \${KERNEL_HEADERS-"\${KERNEL_PACKAGE}-headers"}
+build_retry_repo pacman --noconfirm -Syyu --needed --overwrite "*" "\${KERNEL_PACKAGE}" \${KERNEL_HEADERS-"\${KERNEL_PACKAGE}-headers"}
 
 # pipewire-jack replaces jack2
 pacman --noconfirm -Rdd jack2 2>/dev/null || true
 
-pacman --noconfirm -S --needed --overwrite '*' --disable-download-timeout \${PACKAGES}
+build_retry_repo pacman --noconfirm -Syyu --needed --overwrite '*' --disable-download-timeout \${PACKAGES}
 
 # local + AUR packages
 shopt -s nullglob
@@ -112,6 +121,7 @@ command -v frzr-deploy >/dev/null || { echo "frzr was not installed — build pk
 
 yes | pacman -S iptables-nft || true
 rm -rf /var/cache/pacman/pkg
+rm -f /tmp/artemevos-build-pacman.sh
 
 # re-apply our overlay on top of package files (session scripts etc.)
 EOF

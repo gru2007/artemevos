@@ -23,6 +23,7 @@ jobs:
           python-version: "3.13"
       - run: pip install pygame dbus-next
       - run: python tests/test_greeter.py && python tests/test_btpair.py && python tests/test_eac.py && python tests/test_fortnite.py && python tests/test_eac_units.py
+      - run: python tests/test_build_mirrors.py
       - name: Python syntax
         run: python -m py_compile rootfs/usr/bin/artemevos-eac rootfs/usr/lib/artemevos/fortnite/*.py rootfs/usr/lib/artemevos/greeter/greeter.py rootfs/usr/lib/artemevos/btpair.py
       - name: Shell scripts
@@ -33,7 +34,7 @@ jobs:
           for f in rootfs/usr/bin/* rootfs/usr/lib/artemevos/*; do
             [ -f "$f" ] && head -n1 "$f" | grep -qE '^#!.*/(env )?(ba)?sh$' && scripts+=("$f")
           done
-          shellcheck -S error build-image.sh build-local.sh "${scripts[@]}"
+          shellcheck -S error build-image.sh build-local.sh build-tools/*.sh "${scripts[@]}"
           for m in rootfs/usr/lib/frzr.d/*.migration; do bash -n "$m"; done
 
   build:
