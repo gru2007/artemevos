@@ -7,7 +7,6 @@ RUN sed -i '/CheckSpace/s/^/#/g; /^\[options\]/a DisableSandboxNetwork' /etc/pac
     pacman --noconfirm -Syyu && \
     pacman --noconfirm -S --needed \
         arch-install-scripts btrfs-progs base-devel git sudo wget xz zstd \
-        archiso grub dosfstools mtools libisoburn squashfs-tools erofs-utils \
         python jq meson npm && \
     echo "%wheel ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/wheel && \
     useradd build -G wheel -m && \

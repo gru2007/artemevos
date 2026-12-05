@@ -48,7 +48,7 @@ Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
   **OS updates from inside Steam** (Settings → System) go through frzr, including the
   stable/testing channel switch.
 - **CachyOS:** `linux-cachyos-eac` kernel (x86-64-v3, BORE), `cachyos-settings`, ananicy-cpp,
-  proton-cachyos, GameMode, MangoHud, lsfg-vk, **LACT** for GPU overclocking and undervolting.
+  GameMode, MangoHud, lsfg-vk, **LACT** for GPU overclocking and undervolting.
 - **One-step rollback:** the previous version stays in the boot menu (hold Space while booting).
 - **Live testing:** `artemevos-unlock` makes the root writable; `pacman` and `yay` work until
   the next update brings back a clean image.
@@ -69,7 +69,7 @@ On an installed system they are in `/usr/share/artemevos/docs`.
 
 ## Installation
 
-1. Download the ISO from [Releases](../../releases) and write it to a USB stick
+1. Download the ISO from [install-media Releases](https://github.com/gru2007/install-media/releases/latest) and write it to a USB stick
    (`sudo dd if=artemevos-*.iso of=/dev/sdX bs=4M status=progress`, Ventoy or Fedora Media Writer).
 2. Boot it in **UEFI** mode (Secure Boot off; turn it on afterwards with the Fortnite setup app).
 3. The installer asks for network, target disk (**it will be wiped**), a password (for `sudo`
@@ -98,9 +98,11 @@ GPU with CachyOS's signed EAC driver (not in the image yet).
 
 ### GitHub Actions
 
-A push to `main` runs `.github/workflows/build.yml`: tests, packages, system image and ISO.
+A push to `main` runs `.github/workflows/build.yml`: tests, packages and the system image.
 The image is pushed to `ghcr.io/<owner>/<repo>:<version>` and tagged `stable` (the `testing`
-branch → `testing`), and a Release with the ISO is created.
+branch → `testing`). The installer has its own builds and releases:
+**[gru2007/install-media](https://github.com/gru2007/install-media)** ·
+**[Download ISO](https://github.com/gru2007/install-media/releases/latest)**.
 
 **Once, after the first build:** GitHub → Packages → `artemevos` → Package settings →
 Change visibility → **Public**. Otherwise frzr can't download updates without logging in.
@@ -108,10 +110,11 @@ Change visibility → **Public**. Otherwise frzr can't download updates without 
 ### Locally (Linux + Docker/Podman, x86-64-v3 CPU)
 
 ```bash
-IMAGE_REPO=<owner>/<repo> ./build-local.sh          # packages + image + ISO → ./output
-./build-local.sh iso output/artemevos-*.img.tar.xz  # ISO with the image inside (offline install)
+IMAGE_REPO=<owner>/<repo> ./build-local.sh          # packages + OS image → ./output
+git clone https://github.com/gru2007/install-media.git ../install-media
+./build-local.sh iso output/artemevos-*.img.tar.xz  # offline ISO via the adjacent install-media checkout
 python3 tests/test_greeter.py && python3 tests/test_btpair.py
-tests/qemu-install-test.sh output/artemevos-*.iso     # install + boot in QEMU (KVM + OVMF)
+../install-media/tests/qemu-install-test.sh output/artemevos-*.iso     # install + boot in QEMU (KVM + OVMF)
 ```
 
 ## Repository layout
@@ -124,9 +127,8 @@ build-local.sh    local build wrapper
 pkgs/             own PKGBUILDs: frzr, oras-bin, koala-clash-bin, hanabi
 aur-pkgs/         AUR package builds (playit, mihomo, SteamTinkerLaunch, yay)
 rootfs/           files layered over the system (picker, btpair, sessions, services, settings)
-installer/        archiso + install wizard
 docs/             documentation (Russian)
-tests/            picker and btpair tests, QEMU install test
+tests/            picker, btpair, EAC and Fortnite tests
 ```
 
 ## Credits
