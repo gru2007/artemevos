@@ -1,7 +1,10 @@
 #!/bin/bash
 # artemevOS replacement for SteamOS' session selector (called by the Steam client).
+# Steam's "Switch to Desktop" asks for plasma: go back to the mode picker, GNOME is one of
+# the modes there.
 case "${1:-}" in
-	plasma|desktop|gnome|plasma-wayland-persistent|plasma-x11-persistent) exec artemevos-session gnome ;;
+	plasma|desktop|plasma-wayland-persistent|plasma-x11-persistent) exec artemevos-session menu ;;
+	gnome) exec artemevos-session gnome ;;
 	gamescope|steam) exec artemevos-session gamescope ;;
 	waydroid) exec artemevos-session waydroid ;;
 	menu) exec artemevos-session menu ;;
