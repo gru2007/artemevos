@@ -4,27 +4,33 @@
 #   /usr/lib/systemd/system  upper layer in /run: writable until the next boot only. The Easy
 #                            Anti-Cheat installer writes its units there; eac-units keeps just
 #                            those, in /etc/systemd/system.
+#
+# index=off: the lower layer is a different btrfs subvolume after every update. With the
+# overlay index on (CachyOS kernels default to it) the kernel would refuse the old upper layer
+# ("failed to verify upper root origin", mount fails with ESTALE). frzr mounts /etc this way too.
 set -u
 action=${1:-mount}
-while read -r dir base; do
+while read -r dir base skip_if_writable; do
 	name=${dir#/}; name=${name//\//-}
 	if [ "$action" = umount ]; then
 		mountpoint -q "$dir" && umount -l "$dir"
 		continue
 	fi
-	# already mounted, or already writable (root unlocked with artemevos-unlock)
 	mountpoint -q "$dir" && continue
-	if touch "$dir/.artemevos-rw-test" 2>/dev/null; then
+	# Unlocked root (artemevos-unlock): packages installed now belong to this deployment, so
+	# leave /usr/lib/systemd/system alone. /opt and /usr/local stay on their kept layer.
+	if [ "$skip_if_writable" = yes ] && touch "$dir/.artemevos-rw-test" 2>/dev/null; then
 		rm -f "$dir/.artemevos-rw-test"
 		continue
 	fi
 	mkdir -p "$base/$name/upper" "$base/$name/work" || continue
-	mount -t overlay overlay -o "lowerdir=$dir,upperdir=$base/$name/upper,workdir=$base/$name/work" "$dir" \
+	mount -t overlay overlay \
+		-o "lowerdir=$dir,upperdir=$base/$name/upper,workdir=$base/$name/work,index=off,metacopy=off" "$dir" \
 		|| echo "could not make $dir writable" >&2
 done <<'EOF'
-/opt /var/lib/artemevos/overlay
-/usr/local /var/lib/artemevos/overlay
-/usr/lib/systemd/system /run/artemevos-overlay
+/opt /var/lib/artemevos/overlay no
+/usr/local /var/lib/artemevos/overlay no
+/usr/lib/systemd/system /run/artemevos-overlay yes
 EOF
 if [ "$action" = mount ]; then
 	/usr/lib/artemevos/eac-units boot
