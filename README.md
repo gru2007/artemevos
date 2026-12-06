@@ -34,15 +34,15 @@ Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
   **"Fortnite setup"** app checks every EAC requirement, writes the Secure Boot keys (yours,
   Microsoft's so Windows keeps booting, and the CachyOS EAC CA) and installs the official Epic
   Games Launcher with a Steam shortcut for game mode. → [docs/fortnite.md](docs/fortnite.md) (RU)
-- **Mode picker** (greetd + a custom pygame greeter) with an animated wallpaper
-  (sddm-astronaut "hyprland_kath" theme). Works with a gamepad, keyboard or mouse and remembers
-  the last mode. Reboot, power off and **"Windows"** buttons — the last one reboots straight
+- **Mode picker** (greetd + a custom pygame greeter) with ten animated wallpaper themes —
+  anime and pixel art, each with its own colours; LB / RB switch them. Works with a gamepad,
+  keyboard or mouse and remembers the last mode. Reboot, power off and **"Windows"** buttons — the last one reboots straight
   into another OS via EFI `BootNext`, skipping the boot menu.
 - **Bluetooth gamepads on the login screen.** While the picker is open, `artemevos-btpair`
   pairs, trusts and connects **gamepads only** (Xbox, DualShock/DualSense, Switch Pro, 8BitDo…).
   Just put the pad into pairing mode.
-- **SteamOS-style mode switching.** "Switch to Desktop" in Steam opens GNOME; the "Game mode"
-  icon in GNOME goes back to Steam. In Android TV hold **Select + Start** for 2 s to leave.
+- **SteamOS-style mode switching.** "Switch to Desktop" in Steam brings back the mode picker; the
+  "Game mode" icon in GNOME goes back to Steam. In Android TV hold **Select + Start** for 2 s to leave.
   Gamepads are re-announced to Android automatically (`ds4fix`).
 - **From SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
   **OS updates from inside Steam** (Settings → System) go through frzr, including the
@@ -135,4 +135,7 @@ tests/            picker, btpair, EAC and Fortnite tests
 
 [ChimeraOS](https://github.com/ChimeraOS) (frzr, build layout), [CachyOS](https://cachyos.org),
 [Vanilla OS](https://github.com/Vanilla-OS) (settings ideas), [waydroid-atv](https://github.com/waydroid-atv),
-[sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (picker wallpaper and font, GPL-3.0).
+[sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (picker wallpaper and font, GPL-3.0),
+[qylock](https://github.com/Darkkal44/qylock) and [SilentSDDM](https://github.com/uiriansan/SilentSDDM)
+(picker wallpapers, GPL-3.0). The wallpapers belong to their artists; they are downloaded while the
+image is built, not stored in this repository.

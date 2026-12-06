@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Build the mode picker's wallpaper themes from themes.ini (run while the image is built).
+
+For every theme: download `source`, check `sha256`, re-encode to at most 1920x1080 and 24 fps,
+never more than the source (the picker decodes in software) and write <id>/bg.mp4 and <id>/still.jpg next to themes.ini.
+A theme that fails is skipped with a warning; the picker only offers themes that were built.
+
+    build-themes [--dir /usr/share/artemevos/greeter/themes] [ID ...]
+"""
+import configparser
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+DEFAULT_DIR = "/usr/share/artemevos/greeter/themes"
+FFMPEG = os.environ.get("ARTEMEVOS_FFMPEG", "ffmpeg")
+FFPROBE = os.environ.get("ARTEMEVOS_FFPROBE", "ffprobe")
+MAX_FPS = 24  # the picker decodes in software: more frames only cost CPU
+
+
+def download(url, dest, sha256, opener=urllib.request.urlopen):
+    h = hashlib.sha256()
+    req = urllib.request.Request(url, headers={"User-Agent": "artemevos-build-themes"})
+    with opener(req, timeout=120) as r, open(dest, "wb") as f:
+        while True:
+            chunk = r.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+            f.write(chunk)
+    if sha256 and h.hexdigest() != sha256.lower():
+        raise IOError("sha256 mismatch: got %s" % h.hexdigest())
+
+
+def ffmpeg(*args):
+    # -nostdin and no stdin at all: the image build feeds its chroot script through stdin, and
+    # ffmpeg would otherwise eat the rest of it
+    subprocess.run([FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error", "-y"] + list(args),
+                   check=True, stdin=subprocess.DEVNULL)
+
+
+def source_fps(path):
+    """Frame rate of the video, or None when ffprobe can't tell."""
+    try:
+        out = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=r_frame_rate", "-of", "csv=p=0", path],
+                             capture_output=True, text=True, stdin=subprocess.DEVNULL, check=True).stdout
+        num, _, den = out.strip().partition("/")
+        return float(num) / float(den or 1)
+    except (OSError, ValueError, ZeroDivisionError, subprocess.CalledProcessError):
+        return None
+
+
+def encode(src, out_dir):
+    tmp = os.path.join(out_dir, "bg.tmp.mp4")
+    fps = source_fps(src)
+    fps = MAX_FPS if not fps or fps > MAX_FPS else fps  # never raise it: 15 fps stays 15 fps
+    ffmpeg("-i", src, "-an", "-vf", "scale=w='min(1920,iw)':h=-2:flags=area,fps=%g,format=yuv420p" % fps,
+           "-c:v", "libx264", "-preset", "slow", "-crf", "22", "-movflags", "+faststart", tmp)
+    os.replace(tmp, os.path.join(out_dir, "bg.mp4"))
+    ffmpeg("-i", os.path.join(out_dir, "bg.mp4"), "-frames:v", "1", "-q:v", "3", os.path.join(out_dir, "still.jpg"))
+
+
+def build(base, only=(), opener=urllib.request.urlopen):
+    cat = configparser.ConfigParser(interpolation=None)
+    cat.read(os.path.join(base, "themes.ini"))
+    built, failed = [], []
+    for tid in cat.sections():
+        if only and tid not in only:
+            continue
+        sec = cat[tid]
+        out = os.path.join(base, tid)
+        stamp = os.path.join(out, ".source-sha256")
+        sha = sec.get("sha256", "").strip()
+        try:
+            with open(stamp) as f:
+                if sha and f.read().strip() == sha and os.path.exists(os.path.join(out, "bg.mp4")):
+                    built.append(tid)
+                    continue
+        except OSError:
+            pass
+        os.makedirs(out, exist_ok=True)
+        tmpdir = tempfile.mkdtemp(prefix="artemevos-theme-")
+        try:
+            src = os.path.join(tmpdir, "source")
+            download(sec["source"], src, sha, opener)
+            encode(src, out)
+            with open(stamp, "w") as f:
+                f.write(sha + "\n")
+            built.append(tid)
+            print("theme %s: %d KiB" % (tid, os.path.getsize(os.path.join(out, "bg.mp4")) // 1024))
+        except Exception as e:  # noqa: BLE001 - one broken theme must not stop the others
+            print("WARNING: theme %s not built: %s" % (tid, e), file=sys.stderr)
+            shutil.rmtree(out, ignore_errors=True)
+            failed.append(tid)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+    return built, failed
+
+
+def main(argv):
+    base = DEFAULT_DIR
+    if len(argv) > 2 and argv[1] == "--dir":
+        base, argv = argv[2], argv[:1] + argv[3:]
+    built, failed = build(base, set(argv[1:]))
+    print("themes built: %s" % (" ".join(built) or "none"))
+    return 1 if failed and not built else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

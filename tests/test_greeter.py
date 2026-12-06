@@ -366,5 +366,167 @@ class SideLayoutTests(unittest.TestCase):
         g.stop()
 
 
+def make_themes(ids=("kath", "rei", "sakura"), built=None):
+    """A themes dir like the image has: themes.ini + <id>/still.jpg (+ bg.mp4)."""
+    base = tempfile.mkdtemp(prefix="themes-", dir=TMP)
+    colors = {"kath": "#b4d8ff", "rei": "#b9c2ff", "sakura": "#ffb3c1", "ken": "#ff4d4d"}
+    with open(os.path.join(base, "themes.ini"), "w") as f:
+        for tid in ids:
+            f.write("[%s]\nname = %s\nsource = https://example.invalid/%s.mp4\naccent = %s\npanel_color = #101020\n\n"
+                    % (tid, tid.title(), tid, colors.get(tid, "#ffffff")))
+    for i, tid in enumerate(ids):
+        if built is not None and tid not in built:
+            continue
+        os.makedirs(os.path.join(base, tid))
+        surf = pygame.Surface((320, 180))
+        surf.fill((40 * i % 255, 60, 120))
+        pygame.image.save(surf, os.path.join(base, tid, "still.jpg"))
+        open(os.path.join(base, tid, "bg.mp4"), "w").close()
+    return base
+
+
+class ThemeTests(unittest.TestCase):
+    def setUp(self):
+        pygame.display.init()
+        self.old = greeter.THEMES_DIR
+        for f in ("theme", "last-session"):
+            p = os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], f)
+            if os.path.exists(p):
+                os.unlink(p)
+
+    def tearDown(self):
+        greeter.THEMES_DIR = self.old
+
+    def test_theme_from_config(self):
+        greeter.THEMES_DIR = make_themes()
+        g = make_greeter(layout="side", theme="rei")
+        self.assertEqual(g.theme["id"], "rei")
+        self.assertEqual(g.accent, (0xb9, 0xc2, 0xff))
+        self.assertIsNotNone(g.video)
+        self.assertEqual(g.system_buttons[0]["id"], "theme")
+        g.stop()
+
+    def test_unknown_theme_falls_back_to_first(self):
+        greeter.THEMES_DIR = make_themes()
+        g = make_greeter(layout="side", theme="nope")
+        self.assertEqual(g.theme["id"], "kath")
+        g.stop()
+
+    def test_shoulder_buttons_cycle_and_remember(self):
+        greeter.THEMES_DIR = make_themes()
+        g = make_greeter(layout="side", theme="kath")
+        g.handle(pad(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER))
+        self.assertEqual(g.theme["id"], "rei")
+        self.assertIn("Rei", g.message)
+        g.handle(pad(pygame.CONTROLLER_BUTTON_LEFTSHOULDER))
+        g.handle(pad(pygame.CONTROLLER_BUTTON_LEFTSHOULDER))  # kath -> random (the last entry)
+        self.assertEqual(g.theme_choice, "random")
+        g.handle(key(pygame.K_PAGEDOWN))  # random -> kath (wraps)
+        self.assertEqual(g.theme["id"], "kath")
+        g.handle(key(pygame.K_t))
+        g.stop()
+        # the picked theme wins over the config next time
+        g2 = make_greeter(layout="side", theme="kath")
+        self.assertEqual(g2.theme["id"], "rei")
+        g2.stop()
+
+    def test_random_stays_random(self):
+        greeter.THEMES_DIR = make_themes()
+        with open(os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], "theme"), "w") as f:
+            f.write("random")
+        seen = set()
+        for _ in range(12):
+            g = make_greeter(layout="side")
+            seen.add(g.theme["id"])
+            self.assertTrue(g.theme_label().startswith("Тема: случайная"))
+            g.stop()
+        self.assertGreater(len(seen), 1)
+
+    def test_theme_button_on_system_row(self):
+        greeter.THEMES_DIR = make_themes()
+        g = make_greeter(layout="side", theme="kath")
+        g.focus_row, g.sys_focus = 1, 0
+        self.assertFalse(g.activate())
+        self.assertEqual(g.theme["id"], "rei")
+        self.assertEqual(g.system_buttons[0]["label"], "Тема: Rei")
+        g.draw()
+        pygame.image.save(g.screen, os.path.join(OUT, "side-theme-button.png"))
+        g.stop()
+
+    def test_own_background_wins(self):
+        greeter.THEMES_DIR = make_themes()
+        g = make_greeter(**side_theme(theme="rei"))
+        self.assertIsNone(g.theme)
+        self.assertEqual(g.accent, (0xb4, 0xd8, 0xff))
+        self.assertNotIn("theme", [b["id"] for b in g.system_buttons])
+        g.stop()
+
+    def test_missing_files_are_skipped(self):
+        greeter.THEMES_DIR = make_themes(built=("kath",))
+        g = make_greeter(layout="side", theme="rei")
+        self.assertEqual([t["id"] for t in g.themes], ["kath"])
+        self.assertNotIn("theme", [b["id"] for b in g.system_buttons])  # nothing to switch to
+        g.handle(pad(pygame.CONTROLLER_BUTTON_RIGHTSHOULDER))
+        self.assertEqual(g.theme["id"], "kath")
+        g.stop()
+
+    def test_no_themes_installed(self):
+        greeter.THEMES_DIR = os.path.join(TMP, "no-themes")
+        g = make_greeter(layout="side")
+        self.assertIsNone(g.theme)
+        g.draw()
+        g.stop()
+
+    def test_layout_fits_with_any_title_font(self):
+        # Noto Bold is much taller than the pixel font at the same size: the buttons must still
+        # stay above the logo and footer
+        greeter.THEMES_DIR = make_themes()
+        for size in ((1920, 1080), (1280, 720), (1280, 800), (3840, 2160)):
+            g = make_greeter(size, layout="side", theme="rei")
+            g.focus_row, g.sys_focus = 1, 0
+            g.bt = {"powered": True, "devices": [{"name": "DualSense Wireless Controller", "connected": True, "state": "connected"}]}
+            g.draw()
+            self.assertLess(g.sys_rects[-1].bottom, g.logo_rect.top, size)
+            self.assertLessEqual(g.f_bigclock.size("00:00")[1], int(150 * g.k), size)
+            pygame.image.save(g.screen, os.path.join(OUT, "theme-rei-%dx%d.png" % size))
+            g.stop()
+
+    def test_switching_fonts_does_not_reuse_cached_text(self):
+        greeter.THEMES_DIR = make_themes()
+        g = make_greeter(layout="side", theme="kath")
+        g.draw()
+        old = dict(g._text_cache)
+        g.cycle_theme(1)
+        self.assertFalse(set(g.__dict__.get("_text_cache", {})) & set(old))
+        g.stop()
+
+    def test_panel_alpha_per_theme(self):
+        base = make_themes()
+        with open(os.path.join(base, "themes.ini"), "a") as f:
+            f.write("[light]\nname = Light\naccent = #ffb3c1\npanel_color = #2c2636\npanel_alpha = 205\n")
+        os.makedirs(os.path.join(base, "light"))
+        open(os.path.join(base, "light", "bg.mp4"), "w").close()
+        greeter.THEMES_DIR = base
+        g = make_greeter(layout="side", theme="light", panel_alpha="150")
+        self.assertEqual(g.panel_alpha, 205)
+        g.cycle_theme(1)  # -> random, a theme without panel_alpha falls back to the config
+        g.apply_theme(g.themes[0])
+        self.assertEqual(g.panel_alpha, 150)
+        g.stop()
+
+    def test_shipped_catalog(self):
+        cat = greeter.configparser.ConfigParser(interpolation=None)
+        cat.read(os.path.join(ROOT, "rootfs/usr/share/artemevos/greeter/themes/themes.ini"))
+        self.assertGreaterEqual(len(cat.sections()), 8)
+        for tid in cat.sections():
+            sec = cat[tid]
+            self.assertTrue(sec["source"].startswith("https://raw.githubusercontent.com/"), tid)
+            commit = sec["source"].split("/")[5]
+            self.assertRegex(commit, r"^[0-9a-f]{40}$", tid)  # pinned, not a branch
+            self.assertRegex(sec["sha256"], r"^[0-9a-f]{64}$", tid)
+            self.assertIsNotNone(greeter.parse_color(sec["accent"], None), tid)
+            self.assertIsNotNone(greeter.parse_color(sec["panel_color"], None), tid)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

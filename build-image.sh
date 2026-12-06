@@ -132,7 +132,7 @@ cp -R rootfs/. "${BUILD_PATH}/"
 mkdir -p "${BUILD_PATH}/usr/share/artemevos/docs"
 cp docs/*.md "${BUILD_PATH}/usr/share/artemevos/docs/"
 
-# mode picker theme (see GREETER_THEME_* in manifest); the greeter falls back to a gradient without it
+# mode picker font (see GREETER_THEME_* in manifest); wallpapers are built in the chroot below
 theme_dir="${BUILD_PATH}/usr/share/artemevos/greeter/theme"
 mkdir -p "${theme_dir}"
 for f in ${GREETER_THEME_FILES}; do
@@ -198,6 +198,9 @@ ln -s ../usr/lib/os-release /etc/os-release
 mkdir -p /usr/share/artemevos
 echo "\${IMAGE_REPO}" > /usr/share/artemevos/image-repo
 echo "\${DEFAULT_CHANNEL}" > /usr/share/artemevos/default-channel
+
+# animated wallpapers of the mode picker (themes.ini): download, verify, re-encode to 1080p/30
+python3 /usr/lib/artemevos/greeter/build-themes || echo "WARNING: no greeter themes were built"
 
 # --- services ----------------------------------------------------------------
 for s in \${SERVICES}; do

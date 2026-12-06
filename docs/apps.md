@@ -47,7 +47,7 @@ Docker тоже есть (`docker`, `docker compose`); пользователь 
 SteamTinkerLaunch, AntiMicroX, Chromium, Telegram, Remmina, Transmission, GParted,
 Koala Clash, playit, cloudflared, Docker, distrobox, Waydroid, расширение GNOME **Hanabi**
 (живые обои: включите в «Расширения» и выберите видео — например, тот же
-`/usr/share/artemevos/greeter/theme/hyprland_kath.mp4`).
+`/usr/share/artemevos/greeter/themes/kath/bg.mp4` или любое видео из соседних папок тем).
 
 Не хватает пакета в самой системе — добавьте его в `PACKAGES` (или `AUR_PACKAGES`) в `manifest`
 и сделайте push. Новая версия придёт обновлением.

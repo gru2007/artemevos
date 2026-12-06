@@ -17,6 +17,7 @@ import json
 import math
 import os
 import pwd
+import random
 import socket
 import struct
 import subprocess
@@ -31,6 +32,8 @@ import pygame  # noqa: E402
 RUN_DIR = os.environ.get("ARTEMEVOS_RUN_DIR", "/run/artemevos")
 STATE_DIR = os.environ.get("ARTEMEVOS_STATE_DIR", "/var/lib/artemevos/greeter")
 CONFIG_FILE = os.environ.get("ARTEMEVOS_GREETER_CONF", "/etc/artemevos/greeter.conf")
+# Wallpaper themes: themes.ini (catalog) + <id>/bg.mp4, <id>/still.jpg made at image build time
+THEMES_DIR = os.environ.get("ARTEMEVOS_GREETER_THEMES", "/usr/share/artemevos/greeter/themes")
 SESSION_WRAPPER = "/usr/lib/artemevos/session"
 
 SESSIONS = [
@@ -90,7 +93,8 @@ def load_config():
         "show_boot_entries": "true",
         # look: "cards" (centered cards) or "side" (left panel over a background, like sddm-astronaut)
         "layout": "cards",
-        "background": "",          # video (mp4/webm/gif) or picture (png/jpg)
+        "theme": "",               # a theme from THEMES_DIR/themes.ini, or "random"
+        "background": "",          # own video (mp4/webm/gif) or picture (png/jpg): overrides the theme
         "background_still": "",    # picture shown until the video starts / if ffmpeg is missing
         "title_font": "",          # font for the clock and logo (latin only is fine)
         "accent": "",              # e.g. #b4d8ff
@@ -143,6 +147,32 @@ def take_next_session():
     if age > 120:
         return None
     return value
+
+
+def load_themes(base=None):
+    """Installed wallpaper themes, in catalog order. A theme whose files were not built is skipped."""
+    base = base or THEMES_DIR
+    cat = configparser.ConfigParser(interpolation=None)
+    try:
+        cat.read(os.path.join(base, "themes.ini"))
+    except configparser.Error:
+        return []
+    themes = []
+    for tid in cat.sections():
+        sec = cat[tid]
+        video, still = os.path.join(base, tid, "bg.mp4"), os.path.join(base, tid, "still.jpg")
+        video = video if os.path.exists(video) else ""
+        still = still if os.path.exists(still) else ""
+        if not (video or still):
+            continue
+        try:
+            alpha = max(0, min(255, int(sec.get("panel_alpha", ""))))
+        except ValueError:
+            alpha = None
+        themes.append({"id": tid, "name": sec.get("name", tid).strip(), "video": video, "still": still,
+                       "accent": sec.get("accent", "").strip(), "panel_color": sec.get("panel_color", "").strip(),
+                       "panel_alpha": alpha, "font": sec.get("font", "").strip()})
+    return themes
 
 
 def touch_pair_request():
@@ -343,7 +373,11 @@ class VideoBackground:
             pw, color, alpha, do_blur = panel
             pw = max(2, int(pw * f) // 2 * 2)
             if do_blur:
-                vf += ",split[bg][p];[p]crop=%d:%d:0:0,boxblur=%d:2[pb];[bg][pb]overlay=0:0" % (pw, dh, max(2, dh // 90))
+                # blur a quarter-size copy and stretch it back: looks the same behind a tinted
+                # panel and costs a fraction of a full-size boxblur on every frame
+                qw, qh = max(2, pw // 4), max(2, dh // 4)
+                vf += (",split[bg][p];[p]crop=%d:%d:0:0,scale=%d:%d:flags=area,boxblur=%d:2,"
+                       "scale=%d:%d:flags=bilinear[pb];[bg][pb]overlay=0:0") % (pw, dh, qw, qh, max(1, dh // 360), pw, dh)
             vf += ",drawbox=x=0:y=0:w=%d:h=%d:color=0x%02x%02x%02x@%.2f:t=fill" % ((pw, dh) + tuple(color) + (alpha / 255.0,))
         # Hand frames over in the screen's own byte order: then a frame is a plain memcpy into
         # a display-format surface instead of a per-pixel RGB swizzle on every blit.
@@ -473,6 +507,13 @@ def draw_icon(surf, kind, rect, color):
         pygame.draw.arc(surf, color, pygame.Rect(cx - r, cy - r, 2 * r, 2 * r), math.radians(30), math.radians(330), lw)
         tip = (cx + r * math.cos(math.radians(30)), cy - r * math.sin(math.radians(30)))
         pygame.draw.polygon(surf, color, [tip, (tip[0] - 9 * s, tip[1] - 8 * s), (tip[0] + 5 * s, tip[1] - 10 * s)])
+    elif kind == "palette":
+        r = int(22 * s)
+        pygame.draw.circle(surf, color, (cx, cy), r, lw)
+        for a in (200, 270, 340):
+            px, py = cx + 0.55 * r * math.cos(math.radians(a)), cy + 0.55 * r * math.sin(math.radians(a))
+            pygame.draw.circle(surf, color, (int(px), int(py)), max(2, int(4 * s)))
+        pygame.draw.circle(surf, color, (int(cx + 0.35 * r), int(cy + 0.5 * r)), max(2, int(5 * s)))
     elif kind == "os":
         g = int(13 * s)
         gap = max(2, int(3 * s))
@@ -494,24 +535,38 @@ class Greeter:
         self.k = self.h / 1080.0
         self.user = default_user(cfg.get("user", ""))
         self.layout = cfg.get("layout", "cards").strip() or "cards"
-        self.accent = parse_color(cfg.get("accent"), ACCENT)
-        self.panel_color = parse_color(cfg.get("panel_color"), CARD)
-        self.panel_alpha = max(0, min(255, cfg.getint("panel_alpha", 150)))
+        self.panel_alpha = self.default_panel_alpha = max(0, min(255, cfg.getint("panel_alpha", 150)))
         self.panel_blur = cfg.getboolean("panel_blur", True)
         self.video = None
-        self.bg = self.load_background(cfg)
         reg, bold = find_font(False), find_font(True)
-        title_font = cfg.get("title_font", "").strip()
-        if not (title_font and os.path.exists(title_font)):
-            title_font = bold
         self.f_title = pygame.font.Font(bold, int(64 * self.k))
         self.f_card = pygame.font.Font(bold, int(40 * self.k))
         self.f_row = pygame.font.Font(bold, int(34 * self.k))
         self.f_sub = pygame.font.Font(reg, int(26 * self.k))
         self.f_small = pygame.font.Font(reg, int(22 * self.k))
         self.f_clock = pygame.font.Font(bold, int(48 * self.k))
-        self.f_bigclock = pygame.font.Font(title_font, int(150 * self.k))
-        self.f_logo = pygame.font.Font(title_font, int(44 * self.k))
+        self.message_color = DANGER
+
+        # look: an own background from the config wins; otherwise a theme (picked on this screen
+        # with LB/RB and remembered, or `theme =` in the config)
+        self.themes = []
+        self.theme = None
+        own = cfg.get("background", "").strip() or cfg.get("background_still", "").strip()
+        if not (own and os.path.exists(own)):
+            self.themes = load_themes()
+        if self.themes:
+            choice = read_text(os.path.join(STATE_DIR, "theme")) or cfg.get("theme", "").strip()
+            self.theme_choice = choice if choice == "random" else None
+            theme = next((t for t in self.themes if t["id"] == choice), None)
+            if theme is None:
+                theme = random.choice(self.themes) if choice == "random" else self.themes[0]
+            self.apply_theme(theme)
+        else:
+            self.theme_choice = None
+            self.accent = parse_color(cfg.get("accent"), ACCENT)
+            self.panel_color = parse_color(cfg.get("panel_color"), CARD)
+            self.bg = self.load_background(cfg.get("background", "").strip(), cfg.get("background_still", "").strip())
+            self.set_title_font(cfg.get("title_font", "").strip())
 
         last = read_text(os.path.join(STATE_DIR, "last-session"))
         ids = [s["id"] for s in SESSIONS]
@@ -532,6 +587,8 @@ class Greeter:
         self.boot_entries = efi_boot_entries() if cfg.getboolean("show_boot_entries", True) else []
         self.system_buttons = [{"id": "reboot", "label": "Перезагрузка", "icon": "restart"},
                                {"id": "poweroff", "label": "Выключение", "icon": "power"}]
+        if len(self.themes) > 1:
+            self.system_buttons.insert(0, {"id": "theme", "label": self.theme_label(), "icon": "palette"})
         for e in self.boot_entries:
             self.system_buttons.append({"id": "boot:" + e["num"], "label": e["label"], "icon": "os"})
         self.autostart_deadline = None
@@ -542,10 +599,8 @@ class Greeter:
         self.password_prompt = None
         self.status_y = 0
 
-    def load_background(self, cfg):
+    def load_background(self, path, still_path):
         size = (self.w, self.h)
-        still_path = cfg.get("background_still", "").strip()
-        path = cfg.get("background", "").strip()
         still = None
         for p in (still_path, path):
             if p and os.path.exists(p) and not p.lower().endswith(VIDEO_EXT):
@@ -564,6 +619,59 @@ class Greeter:
                 self.video = None   # no ffmpeg: keep the still picture
         return still if still is not None else make_background(size)
 
+    def set_title_font(self, path):
+        if not (path and os.path.exists(path)):
+            path = find_font(True)
+
+        def fitted(px):
+            # same line height whatever the font: Noto at 150 is ~205 px tall, the pixel font 150
+            f = pygame.font.Font(path, px)
+            h = f.size("0")[1]
+            return pygame.font.Font(path, max(1, px * px // h)) if h > px else f
+        self.f_bigclock = fitted(int(150 * self.k))
+        self.f_logo = fitted(int(44 * self.k))
+        # the text cache is keyed by id(font): a new font may get the id of a freed one
+        self.__dict__.pop("_text_cache", None)
+
+    # ---- wallpaper themes ----------------------------------------------
+    def apply_theme(self, theme):
+        if self.video:
+            self.video.stop()
+            self.video = None
+        self.theme = theme
+        self.accent = parse_color(theme["accent"], ACCENT)
+        self.panel_color = parse_color(theme["panel_color"], CARD)
+        self.panel_alpha = theme["panel_alpha"] if theme["panel_alpha"] is not None else self.default_panel_alpha
+        self._panel_src = None
+        self.bg = self.load_background(theme["video"], theme["still"])
+        self.set_title_font(theme["font"])
+        for b in getattr(self, "system_buttons", []):
+            if b["id"] == "theme":
+                b["label"] = self.theme_label()
+
+    def theme_label(self):
+        if self.theme_choice == "random":
+            return "Тема: случайная (%s)" % self.theme["name"]
+        return "Тема: " + self.theme["name"]
+
+    def cycle_theme(self, step):
+        """LB/RB: the next theme. After the last one comes "random" (a new theme every time)."""
+        if len(self.themes) < 2:
+            return
+        self.autostart_deadline = None
+        ids = [t["id"] for t in self.themes] + ["random"]
+        cur = "random" if self.theme_choice == "random" else self.theme["id"]
+        nxt = ids[(ids.index(cur) + step) % len(ids)]
+        if nxt == "random":
+            self.theme_choice = "random"
+            theme = random.choice([t for t in self.themes if t is not self.theme])
+        else:
+            self.theme_choice = None
+            theme = self.themes[ids.index(nxt)]
+        write_text(os.path.join(STATE_DIR, "theme"), nxt)
+        self.apply_theme(theme)
+        self.notify(self.theme_label(), 3, self.accent)
+
     def panel_width(self):
         return int(min(self.w * 0.42, max(self.w * 0.32, 620 * self.k)))
 
@@ -573,8 +681,9 @@ class Greeter:
             self.video = None
 
     # ---- actions -------------------------------------------------------
-    def notify(self, text, seconds=4):
+    def notify(self, text, seconds=4, color=None):
         self.message = text
+        self.message_color = color or DANGER
         self.message_until = time.time() + seconds
 
     def launch(self, session_id):
@@ -594,6 +703,9 @@ class Greeter:
         return False
 
     def system_action(self, action):
+        if action == "theme":
+            self.cycle_theme(1)
+            return
         if action == "reboot":
             subprocess.Popen(["systemctl", "reboot"])
         elif action == "poweroff":
@@ -685,6 +797,10 @@ class Greeter:
                 return self.activate()
             elif ev.key == pygame.K_ESCAPE:
                 self.focus_row = 0
+            elif ev.key in (pygame.K_PAGEDOWN, pygame.K_t):
+                self.cycle_theme(1)
+            elif ev.key == pygame.K_PAGEUP:
+                self.cycle_theme(-1)
             elif pygame.K_1 <= ev.key <= pygame.K_9:
                 idx = ev.key - pygame.K_1
                 if idx < len(SESSIONS):
@@ -710,6 +826,10 @@ class Greeter:
                 return self.activate()
             elif b == pygame.CONTROLLER_BUTTON_B:
                 self.focus_row = 0
+            elif b == pygame.CONTROLLER_BUTTON_RIGHTSHOULDER:
+                self.cycle_theme(1)
+            elif b == pygame.CONTROLLER_BUTTON_LEFTSHOULDER:
+                self.cycle_theme(-1)
         elif ev.type == pygame.CONTROLLERBUTTONUP:
             self.repeat_dir = None
         elif ev.type == pygame.CONTROLLERAXISMOTION:
@@ -924,7 +1044,10 @@ class Greeter:
 
         # footer: logo, bluetooth, hints
         fy = self.h - pad
-        hint = wrap(self.f_small, "A — выбрать · крестовина — навигация · 1–3 — быстрый выбор", inner)
+        hint = "A — выбрать · крестовина — навигация · 1–3 — быстрый выбор"
+        if len(self.themes) > 1:
+            hint += " · LB/RB — тема"
+        hint = wrap(self.f_small, hint, inner)
         for i, l in enumerate(reversed(hint)):
             self.text(self.f_small, l, FG_DIM, (pad, fy - i * int(30 * k)), "bottomleft")
         fy -= len(hint) * int(30 * k) + int(16 * k)
@@ -936,6 +1059,7 @@ class Greeter:
         fy -= len(lines) * int(30 * k) + int(14 * k)
         r = self.text(self.f_logo, "artemev", FG, (pad, fy), "bottomleft")
         self.text(self.f_logo, "OS", acc, (r.right, r.bottom), "bottomleft")
+        self.logo_rect = r
 
     def draw_cards(self):
         k = self.k
@@ -1022,7 +1146,7 @@ class Greeter:
             pw = self.panel_width()
             msg = None
             if self.message and time.time() < self.message_until:
-                msg = (self.message, DANGER)
+                msg = (self.message, self.message_color)
             elif self.autostart_deadline:
                 left = max(0, int(math.ceil(self.autostart_deadline - time.time())))
                 msg = ("Автозапуск через %d с — любая кнопка отменит" % left, self.accent)
@@ -1036,7 +1160,7 @@ class Greeter:
                 self.text(self.f_sub, "Автозапуск через %d с — нажмите любую кнопку для выбора" % left, ACCENT,
                           (self.w // 2, self.status_y), "center")
             if self.message and time.time() < self.message_until:
-                self.text(self.f_sub, self.message, DANGER, (self.w // 2, self.status_y), "center")
+                self.text(self.f_sub, self.message, self.message_color, (self.w // 2, self.status_y), "center")
 
         if self.password_prompt or self.launching:
             veil = pygame.Surface((self.w, self.h), pygame.SRCALPHA)

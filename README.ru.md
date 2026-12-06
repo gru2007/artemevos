@@ -34,15 +34,15 @@
   проверяет все требования EAC, записывает ключи Secure Boot (ваши, Microsoft — Windows
   продолжит загружаться — и CachyOS EAC CA) и ставит официальный Epic Games Launcher с ярлыком
   в Steam для игрового режима. → [docs/fortnite.md](docs/fortnite.md)
-- **Экран выбора режима** (greetd + свой экран на pygame) с анимированными обоями
-  (тема sddm-astronaut «hyprland_kath»). Управление геймпадом, клавиатурой или мышью,
-  запоминает последний режим. Кнопки «Перезагрузка», «Выключение» и **«Windows»** —
+- **Экран выбора режима** (greetd + свой экран на pygame) с десятью анимированными темами —
+  аниме и пиксель-арт, у каждой свои цвета; переключаются LB / RB. Управление геймпадом,
+  клавиатурой или мышью, запоминает последний режим. Кнопки «Перезагрузка», «Выключение» и **«Windows»** —
   перезагрузка в другую ОС через EFI `BootNext`, без меню загрузчика.
 - **Bluetooth-геймпад на экране входа.** Пока экран выбора открыт, служба `artemevos-btpair`
   сама сопрягает, доверяет и подключает **только геймпады** (Xbox, DualShock/DualSense,
   Switch Pro, 8BitDo…). Достаточно зажать кнопку сопряжения на геймпаде.
-- **Переключение режимов как в SteamOS.** «Перейти на рабочий стол» в Steam открывает GNOME,
-  значок «Игровой режим» в GNOME возвращает в Steam. В Android TV зажмите **Select + Start**
+- **Переключение режимов как в SteamOS.** «Перейти на рабочий стол» в Steam возвращает на экран
+  выбора режима, значок «Игровой режим» в GNOME возвращает в Steam. В Android TV зажмите **Select + Start**
   на 2 секунды, чтобы выйти. Геймпады в Android переподключаются автоматически (`ds4fix`).
 - **Из SteamOS:** `jupiter-hw-support`, `steamos-manager`, `steam-jupiter-stable`.
   **Обновление системы прямо из Steam** (Настройки → Система) работает через frzr, там же
@@ -138,4 +138,7 @@ tests/            тесты экрана выбора, btpair, EAC и Fortnite
 
 [ChimeraOS](https://github.com/ChimeraOS) (frzr, схема сборки), [CachyOS](https://cachyos.org),
 [Vanilla OS](https://github.com/Vanilla-OS) (идеи настроек), [waydroid-atv](https://github.com/waydroid-atv),
-[sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (обои и шрифт экрана выбора, GPL-3.0).
+[sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (обои и шрифт экрана выбора, GPL-3.0),
+[qylock](https://github.com/Darkkal44/qylock) и [SilentSDDM](https://github.com/uiriansan/SilentSDDM)
+(обои экрана выбора, GPL-3.0). Обои принадлежат их авторам; они скачиваются при сборке образа и в
+репозитории не хранятся.

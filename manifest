@@ -254,10 +254,10 @@ export AUR_PACKAGES="\
 	yay-bin \
 "
 
-# Look of the mode picker: animated wallpaper + pixel font from sddm-astronaut-theme
-# ("hyprland_kath" variant, GPL-3.0). Downloaded at build time, pinned to a commit.
+# Pixel font of the mode picker, from sddm-astronaut-theme (GPL-3.0), pinned to a commit.
+# The animated wallpapers are listed in rootfs/usr/share/artemevos/greeter/themes/themes.ini.
 export GREETER_THEME_URL="https://raw.githubusercontent.com/Keyitdev/sddm-astronaut-theme/abb3163c724935af888ba5ea9ac0c4f22afd8048"
-export GREETER_THEME_FILES="Backgrounds/hyprland_kath.mp4 Backgrounds/hyprland_kath.png Fonts/pixelon.regular.ttf LICENSE"
+export GREETER_THEME_FILES="Fonts/pixelon.regular.ttf LICENSE"
 
 # Local PKGBUILDs (see pkgs/): frzr, oras-bin, koala-clash-bin, gnome-shell-extension-hanabi (fixed copies of the AUR ones).
 
