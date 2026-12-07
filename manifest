@@ -171,6 +171,7 @@ export PACKAGES="\
 	rsync \
 	sbctl \
 	sbsigntools \
+	screen \
 	scx-scheds \
 	showtime \
 	smartmontools \
