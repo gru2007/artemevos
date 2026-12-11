@@ -2,7 +2,7 @@
 # artemevOS image manifest — sourced by build-image.sh and the CI workflow.
 # Everything that defines *what* goes into the image lives here.
 
-export VERSION="2"
+export VERSION="3"
 export SYSTEM_DESC="artemevOS"
 export SYSTEM_NAME="artemevos"
 export USERNAME="ruslan"
