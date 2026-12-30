@@ -1,6 +1,6 @@
 #!/bin/bash
 # artemevOS session launcher, started by greetd as the logged-in user:
-#   session gamescope | gnome | waydroid
+#   session gamescope | gnome | waydroid | tvos
 # Output of the session goes to the journal: journalctl -t artemevos-<mode>
 # NB: no `set -u` here — /etc/profile and profile.d scripts use unset variables.
 mode="${1:-gnome}"
@@ -29,6 +29,10 @@ case "$mode" in
 	waydroid)
 		export XDG_CURRENT_DESKTOP=Waydroid XDG_SESSION_DESKTOP=waydroid
 		run /usr/lib/artemevos/waydroid-tv-session
+		;;
+	tvos)
+		export XDG_CURRENT_DESKTOP=tvOS XDG_SESSION_DESKTOP=tvos
+		run /usr/lib/artemevos/tvos-session
 		;;
 	*)
 		echo "unknown session: $mode" >&2

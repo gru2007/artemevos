@@ -140,6 +140,12 @@ for f in ${GREETER_THEME_FILES}; do
 		|| echo "WARNING: could not download greeter theme file $f"
 done
 
+# x86Sim for the tvOS mode (pinned in manifest)
+x86sim="${BUILD_PATH}/usr/lib/artemevos/tvos/x86sim.AppImage"
+curl -fL --retry 3 --no-progress-meter -o "${x86sim}" "${X86SIM_URL}"
+echo "${X86SIM_SHA256}  ${x86sim}" | sha256sum -c -
+chmod 755 "${x86sim}"
+
 arch-chroot "${BUILD_PATH}" /bin/bash <<EOF
 set -e
 set -x

@@ -6,13 +6,14 @@
 [ChimeraOS](https://github.com/ChimeraOS/chimeraos): корень — read-only btrfs-подтом,
 обновления атомарные через [frzr](https://github.com/ChimeraOS/frzr) из `ghcr.io`.
 
-Три режима выбираются с геймпада на стартовом экране — **без пароля**:
+Четыре режима выбираются с геймпада на стартовом экране — **без пароля**:
 
 | Режим | Что запускается |
 |---|---|
 | 🎮 Игровой режим | Steam Big Picture в Gamescope (сессия SteamOS от CachyOS) |
 | 🖥 Рабочий стол | GNOME (Wayland) |
 | 📺 Android TV | Waydroid с образом Android TV 16 во весь экран |
+| 🍏 tvOS | симулятор Apple TV через [x86Sim](https://github.com/x86sim/x86sim), геймпад — пульт, приложения с телефона |
 
 ## Скриншоты
 

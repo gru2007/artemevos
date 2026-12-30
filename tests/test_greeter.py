@@ -127,7 +127,7 @@ class GreeterTests(unittest.TestCase):
         orig = g.text
         g.text = lambda font, s, *a, **kw: (drawn.append(s), orig(font, s, *a, **kw))[1]
         g.draw()
-        self.assertEqual([s for s in drawn if s in ("1", "2", "3")], ["1", "2", "3"])
+        self.assertEqual([s for s in drawn if s in ("1", "2", "3", "4")], ["1", "2", "3", "4"])
 
     def test_keyboard_select_gnome(self):
         srv = self.start_fake()
@@ -148,11 +148,21 @@ class GreeterTests(unittest.TestCase):
     def test_gamepad_select_waydroid_and_wrap(self):
         srv = self.start_fake()
         g = make_greeter()
-        g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_LEFT))   # wraps 0 -> 2
+        g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_LEFT))   # wraps 0 -> 3
+        self.assertEqual(g.focus, 3)
+        g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_LEFT))
         self.assertEqual(g.focus, 2)
         self.assertTrue(g.handle(pad(pygame.CONTROLLER_BUTTON_A)))
         srv.join(2)
         self.assertEqual(srv.requests[-1]["cmd"][-1], "waydroid")
+
+    def test_tvos_by_number(self):
+        srv = self.start_fake()
+        g = make_greeter()
+        self.assertTrue(g.handle(key(pygame.K_4)))
+        srv.join(2)
+        self.assertEqual(srv.requests[-1]["cmd"], ["/usr/lib/artemevos/session", "tvos"])
+        self.assertIn("XDG_CURRENT_DESKTOP=tvOS", srv.requests[-1]["env"])
 
     def test_number_shortcut_gamescope(self):
         srv = self.start_fake()
@@ -336,15 +346,16 @@ class SideLayoutTests(unittest.TestCase):
         g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_DOWN))
         self.assertEqual((g.focus_row, g.focus), (0, 2))
         g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_DOWN))
+        g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_DOWN))
         self.assertEqual(g.focus_row, 1)
         g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_RIGHT))
         self.assertEqual(g.sys_focus, 1)
         g.draw()
         pygame.image.save(g.screen, os.path.join(OUT, "side-system-row.png"))
         g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_UP))
-        self.assertEqual((g.focus_row, g.focus), (0, 2))
+        self.assertEqual((g.focus_row, g.focus), (0, 3))
         g.handle(pad(pygame.CONTROLLER_BUTTON_DPAD_UP))
-        self.assertEqual(g.focus, 1)
+        self.assertEqual(g.focus, 2)
         g.stop()
 
     def test_select_from_side(self):

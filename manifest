@@ -204,6 +204,7 @@ export PACKAGES="\
 	xdg-desktop-portal \
 	xdg-desktop-portal-gnome \
 	xdg-user-dirs-gtk \
+	qrencode \
 	xorg-xwayland \
 	zip \
 	zram-generator \
@@ -280,6 +281,7 @@ export SERVICES="\
 	frzr-autoupdate.timer \
 	artemevos-btpair \
 	artemevos-firstboot \
+	artemevos-tvos-firewall \
 	artemevos-waydroid-init \
 	artemevos-cloudflared \
 	koala-mihomo \
@@ -294,6 +296,12 @@ export USER_SERVICES="\
 	pipewire-pulse \
 	wireplumber \
 "
+
+# tvOS mode: x86Sim (GPL-3.0) runs Apple's tvOS simulator on this PC. The image carries only
+# x86Sim; tvOS itself is downloaded from Apple by the user on the mode's first start.
+export X86SIM_VERSION="0.23.0"
+export X86SIM_URL="https://github.com/x86sim/x86sim/releases/download/v${X86SIM_VERSION}/x86sim-${X86SIM_VERSION}-x86_64.AppImage"
+export X86SIM_SHA256="dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466"
 
 export FILES_TO_DELETE="\
 	/boot/initramfs-linux-fallback.img \

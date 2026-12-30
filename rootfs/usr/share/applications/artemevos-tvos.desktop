@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=tvOS
+Comment=Switch to the fullscreen Apple TV mode
+Comment[ru]=Перейти в полноэкранный режим Apple TV
+Exec=artemevos-session tvos
+Icon=video-television
+Categories=AudioVideo;

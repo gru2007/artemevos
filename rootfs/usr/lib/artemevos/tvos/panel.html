@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>tvOS</title>
+<style>
+:root{--bg:#f3f3f6;--card:#fff;--fg:#15161c;--dim:#626678;--line:#dcdde4;--key:#e9eaf0;--accent:#2f6fe4;--bad:#c0314f}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1016;--card:#1a1c26;--fg:#eceef6;--dim:#9a9fb5;--line:#2b2e3c;--key:#282b39;--accent:#7aa7ff;--bad:#ff8ba3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+main{max-width:980px;margin:auto;display:grid;gap:16px}
+@media(min-width:800px){main{grid-template-columns:360px 1fr;align-items:start}}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0}
+h1{font-size:22px;margin:0 auto 12px;max-width:980px}
+h2{font-size:17px;margin:0 0 12px}
+button,input{font:inherit;color:inherit}
+button{background:var(--key);border:0;border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:active{filter:brightness(.88)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:290px;margin:0 auto 12px}
+.pad button{aspect-ratio:1;font-size:24px;border-radius:20px;padding:0}
+.pad .ok{background:var(--accent);color:var(--bg);font-size:18px;font-weight:600}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+input{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+form{margin-top:12px}form.row button{flex:0 0 auto}
+#drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:20px;text-align:center;cursor:pointer;margin-bottom:12px}
+#drop.over{border-color:var(--accent)}#drop input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+#drop:focus-within{outline:3px solid var(--accent)}
+progress{width:100%;margin-bottom:8px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li div{flex:1 1 190px;min-width:0;overflow-wrap:anywhere}small,.dim{color:var(--dim)}small{display:block}
+.bad{color:var(--bad)}#msg:empty{display:none}#msg{margin:0 auto 12px;max-width:980px}
+img{width:100%;border-radius:12px;display:block;margin-top:12px}img:not([src]){display:none}
+</style>
+<h1>tvOS</h1>
+<p id="msg" role="status"></p>
+<main>
+<section>
+<h2>Пульт</h2>
+<div class="pad">
+<span></span><button data-key="up" aria-label="Вверх">↑</button><span></span>
+<button data-key="left" aria-label="Влево">←</button><button class="ok" data-key="select">OK</button><button data-key="right" aria-label="Вправо">→</button>
+<span></span><button data-key="down" aria-label="Вниз">↓</button><span></span>
+</div>
+<div class="row"><button data-key="back">Назад</button><button data-key="home">Домой</button><button data-key="play">Пауза</button></div>
+<form id="type" class="row"><input id="text" autocomplete="off" aria-label="Текст для tvOS" placeholder="Текст в поле на экране"><button>Ввести</button></form>
+<div class="row" style="margin-top:12px"><button id="shot">Показать экран</button></div>
+<img id="screen" alt="Экран tvOS">
+</section>
+<section id="appbox">
+<h2>Приложения</h2>
+<label id="drop"><input id="file" type="file"><b>Выберите .ipa</b><br><span class="dim">или перетащите файл сюда</span></label>
+<progress id="bar" max="1" hidden></progress>
+<p class="dim">Подходят незашифрованные .ipa для Apple TV. Файлы из App Store зашифрованы и не установятся.</p>
+<ul id="apps"></ul>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), msg=(t,bad)=>{$('msg').textContent=t||'';$('msg').className=bad?'bad':''};
+async function call(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'X-Tvos':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'Ошибка '+r.status)}
+}
+const run=async(f,ok)=>{try{await f();msg(ok)}catch(e){msg(e.message==='Failed to fetch'?'Нет связи: режим tvOS закрыт?':e.message,true)}};
+document.querySelectorAll('[data-key]').forEach(b=>{
+  let timer,long;
+  b.onpointerdown=()=>{long=false;timer=setTimeout(()=>{long=true;run(()=>call('/api/key',{key:b.dataset.key,long:true}))},550)};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearTimeout(timer);
+  b.onclick=()=>{if(!long)run(()=>call('/api/key',{key:b.dataset.key}));long=false};
+  b.oncontextmenu=e=>e.preventDefault();
+});
+$('type').onsubmit=e=>{e.preventDefault();const t=$('text').value;if(t)run(async()=>{await call('/api/type',{text:t});$('text').value=''},'Текст введён')};
+$('shot').onclick=()=>run(async()=>{const r=await fetch('/api/screen.png');if(!r.ok)throw Error('Экран недоступен');
+  const old=$('screen').src;$('screen').src=URL.createObjectURL(await r.blob());if(old)URL.revokeObjectURL(old)});
+async function load(){
+  const s=await (await fetch('/api/status')).json();
+  $('appbox').hidden=!s.can_install;
+  if(!s.running)return msg('tvOS ещё запускается');
+  if(!s.can_install)return;
+  const r=await fetch('/api/apps'),list=await r.json();if(!r.ok)throw Error(list.error);
+  $('apps').replaceChildren(...list.map(a=>{
+    const li=document.createElement('li'),d=document.createElement('div'),n=document.createElement('b'),v=document.createElement('small');
+    n.textContent=a.name;v.textContent=[a.version,a.id].filter(Boolean).join(' · ');d.append(n,v);
+    const go=document.createElement('button');go.textContent='Открыть';go.onclick=()=>run(()=>call('/api/launch',{id:a.id}),'Открываю '+a.name);
+    const rm=document.createElement('button');rm.textContent='Удалить';rm.onclick=()=>{if(confirm('Удалить '+a.name+' вместе с данными?'))run(async()=>{await call('/api/remove',{id:a.id});await load()},'Удалено: '+a.name)};
+    li.append(d,go,rm);return li}));
+  if(!list.length){const li=document.createElement('li');li.className='dim';li.textContent='Своих приложений пока нет';$('apps').append(li)}
+}
+function send(file){
+  if(!file)return;if(!/\.ipa$/i.test(file.name))return msg('Нужен файл .ipa',true);
+  const x=new XMLHttpRequest(),bar=$('bar');bar.hidden=false;bar.value=0;$('file').disabled=true;msg('Передаю '+file.name);
+  x.upload.onprogress=e=>{bar.value=e.loaded/e.total;if(e.loaded===e.total){bar.removeAttribute('value');msg('Устанавливаю '+file.name)}};
+  x.onloadend=()=>{bar.hidden=true;$('file').disabled=false;$('file').value='';
+    if(x.status===200)run(load,'Установлено: '+file.name);
+    else{let t='Не удалось передать файл';try{t=JSON.parse(x.responseText).error}catch(e){}msg(t,true)}};
+  x.open('POST','/api/install?name='+encodeURIComponent(file.name));x.setRequestHeader('X-Tvos','1');x.send(file);
+}
+$('file').onchange=e=>send(e.target.files[0]);
+const drop=$('drop');drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');send(e.dataTransfer.files[0])};
+run(load);
+</script>
+</html>

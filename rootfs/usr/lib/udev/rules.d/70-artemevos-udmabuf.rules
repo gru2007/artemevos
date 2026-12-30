@@ -1,0 +1,2 @@
+# tvOS mode: x86Sim shares buffers with an AMD GPU through udmabuf; without access every buffer is copied
+KERNEL=="udmabuf", SUBSYSTEM=="misc", GROUP="render", MODE="0660"

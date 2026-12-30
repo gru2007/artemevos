@@ -39,6 +39,7 @@ python3 tests/test_btpair.py      # определение геймпадов п
 python3 tests/test_eac.py         # проверки Easy Anti-Cheat (artemevos-eac) на поддельных /sys и /proc
 python3 tests/test_fortnite.py    # приложение Fortnite: скачивание лаунчера, ярлык Steam (shortcuts.vdf)
 python3 tests/test_eac_units.py   # служба EAC: сохранение её юнитов в /etc на неизменяемой системе
+python3 tests/test_tvos.py        # режим tvOS на поддельном x86Sim: пульт, экран, установка, веб-панель, команды
 tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
 tests/qemu-screenshot.sh /tmp/artemevos-vm out.png  # снимок экрана запущенной ВМ
 ../install-media/tests/qemu-install-test.sh output/artemevos-*.iso   # установка в QEMU (KVM + OVMF) и загрузка
@@ -106,15 +107,15 @@ build-image.sh           сборка образа frzr
 build-local.sh           обёртка для локальной сборки
 pkgs/  aur-pkgs/         пакеты, которых нет в репозиториях CachyOS
 rootfs/                  файлы поверх системы
-  etc/artemevos/           greeter.conf, waydroid.conf
+  etc/artemevos/           greeter.conf, waydroid.conf, tvos.conf
   etc/greetd, pam.d        экран выбора без пароля
   etc/bluetooth            настройки BlueZ для геймпадов
-  usr/lib/artemevos/       greeter, btpair, сессии, Waydroid TV, ds4fix, bootnext
+  usr/lib/artemevos/       greeter, btpair, сессии, Waydroid TV, tvos (экран, установка, веб-панель), ds4fix, bootnext
   usr/bin/                 artemevos-session/-update, steamos-*, holo-*, ds4fix
   usr/lib/frzr.d/          параметры ядра, миграции (пункт «previous» в меню загрузки)
   usr/lib/systemd/system/  службы artemevOS
 docs/                    эта документация (в системе — /usr/share/artemevos/docs)
-tests/                   тесты экрана выбора, btpair, EAC и Fortnite
+tests/                   тесты экрана выбора, btpair, EAC, Fortnite и tvOS
 ```
 
 ## Состав игрового окружения

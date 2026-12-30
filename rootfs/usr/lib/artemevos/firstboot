@@ -14,6 +14,7 @@ ufw allow 27036:27037/tcp comment 'steam remote play'
 ufw allow 1714:1764/udp comment 'kdeconnect'
 ufw allow 1714:1764/tcp comment 'kdeconnect'
 ufw allow in on waydroid0
+/usr/lib/artemevos/tvos-firewall
 ufw --force enable
 
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

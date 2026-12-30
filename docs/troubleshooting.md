@@ -9,6 +9,7 @@
 | Игровой режим | `journalctl --user -b \| grep -i -e gamescope -e steam` |
 | Обновления | `journalctl -u frzr-autoupdate -b`, `sudo artemevos-update check` |
 | Первая загрузка | `journalctl -u artemevos-firstboot -u artemevos-waydroid-init -b` |
+| tvOS | `journalctl -t artemevos-tvos -b`, `artemevos-tvos status`, `artemevos-tvos x86sim check` |
 | Waydroid | `waydroid log`, `journalctl -u waydroid-container -b` |
 
 ## Экран выбора не появляется / чёрный экран

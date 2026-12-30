@@ -26,7 +26,7 @@ PageDown или T на клавиатуре) или кнопкой с палит
 |---|---|---|
 | Выбрать режим | крестовина / левый стик ↑↓ | стрелки, мышь |
 | Запустить | **A** (или Start) | Enter, клик |
-| Быстрый запуск | — | 1, 2, 3 |
+| Быстрый запуск | — | 1, 2, 3, 4 |
 | Кнопки питания | ↓ под последним режимом, затем ←→ | стрелки, мышь |
 | Назад к режимам | B | Esc |
 | Сменить тему | LB / RB | PageUp / PageDown, T |
@@ -97,7 +97,7 @@ Steam Big Picture в Gamescope, как на Steam Deck: сессия `gamescope-
 - **«Игровой режим»** — вернуться в Steam.
 - **«Выбор режима»** — выйти на экран выбора.
 
-Из терминала: `artemevos-session gamescope | gnome | waydroid | menu`.
+Из терминала: `artemevos-session gamescope | gnome | waydroid | tvos | menu`.
 
 ### Android TV — Waydroid
 
@@ -109,6 +109,11 @@ Android TV 16 (сборка waydroid-atv, с Google-сервисами) во в�
   дважды: сразу после загрузки Android и через 15 секунд. Если геймпад всё равно не виден,
   выполните `ds4fix` по SSH или из GNOME — пароль не нужен.
 - Другой образ Android — см. [services.md](services.md#waydroid).
+
+### tvOS — Apple TV
+
+Apple TV во весь экран через x86Sim. При первом запуске режим сам скачает tvOS (3,9 ГБ, нужно около 16 ГБ места).
+Геймпад работает пультом, **Select + Start** — меню и выход. Подробно: [tvos.md](tvos.md).
 
 ## Bluetooth-геймпады
 

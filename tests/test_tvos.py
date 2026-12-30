@@ -1,0 +1,380 @@
+"""tvOS mode without tvOS: gamepad mapping, frames, input socket, install steps, web panel, CLI."""
+import http.client
+import json
+import os
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIB = os.path.join(HERE, "..", "rootfs", "usr", "lib", "artemevos", "tvos")
+CLI = os.path.join(HERE, "..", "rootfs", "usr", "bin", "artemevos-tvos")
+OUT = os.path.join(HERE, "out")
+# a short path: a Unix socket's address holds about 100 bytes
+TMP = tempfile.mkdtemp(prefix="tv", dir="/tmp")
+FAKE = os.path.join(HERE, "fake_x86sim.py")
+os.chmod(FAKE, os.stat(FAKE).st_mode | stat.S_IXUSR)
+os.environ.update(XDG_CONFIG_HOME=os.path.join(TMP, "cfg"), XDG_RUNTIME_DIR=TMP, ARTEMEVOS_TVOS_APPIMAGE=FAKE,
+                  ARTEMEVOS_TVOS_CONF=os.path.join(TMP, "tvos.conf"), SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
+                  SDL_RENDER_DRIVER="software", ARTEMEVOS_TVOS_WINDOW="1920x1080", LANG="C")
+sys.dont_write_bytecode = True
+sys.path.insert(0, LIB)
+import apps  # noqa: E402
+import common  # noqa: E402
+import device  # noqa: E402
+import tv  # noqa: E402
+import web  # noqa: E402
+import pygame  # noqa: E402
+
+os.makedirs(OUT, exist_ok=True)
+
+
+def config(**values):
+    """Settings in a fresh data folder."""
+    values.setdefault("data_dir", tempfile.mkdtemp(dir=TMP))
+    with open(os.environ["ARTEMEVOS_TVOS_CONF"], "w") as f:
+        f.write("[tvos]\n" + "".join("%s = %s\n" % kv for kv in values.items()))
+    if os.path.exists(common.USER_CONF):
+        os.unlink(common.USER_CONF)
+    return common.Sim()
+
+
+def calls(sim):
+    with open(os.path.join(sim.data, "calls.log")) as f:
+        return [json.loads(x) for x in f]
+
+
+def write_ring(path, seq=1, color=(10, 200, 30, 255), size=(1920, 1080)):
+    w, h = size
+    slot_bytes = w * h * 4
+    head = bytearray(4096)
+    struct.pack_into("<4sIIIIIII", head, 0, b"SFBR", 2, 3, slot_bytes, w, h, w * 4, 0)
+    struct.pack_into("<QI", head, 32, seq, 1)
+    struct.pack_into("<QQIIII", head, 64 + 32, seq, 0, w, h, w * 4, 0)
+    with open(path + ".new", "wb") as f:
+        f.write(head)
+        f.seek(4096 + slot_bytes)
+        f.write(bytes(color) * (w * h))
+        f.truncate(4096 + 3 * slot_bytes)
+    os.replace(path + ".new", path)
+
+
+class FakeDevice(threading.Thread):
+    """The device's input socket."""
+
+    def __init__(self, sim):
+        super().__init__(daemon=True)
+        os.makedirs(os.path.dirname(sim.hid_path), exist_ok=True)
+        self.lines, self.answered = [], 0
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(sim.hid_path)
+        self.sock.listen(8)
+        self.start()
+
+    def run(self):
+        while True:
+            try:
+                c, _ = self.sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.read, args=(c,), daemon=True).start()
+
+    def read(self, c):
+        with c, c.makefile() as f:
+            for line in f:
+                if line == "ping\n":
+                    time.sleep(0.05)
+                    c.sendall(b"pong hid=1\n")  # BrokenPipeError here would be x86Sim's crash
+                    self.answered += 1
+                else:
+                    self.lines.append(line.strip())
+
+    def close(self):
+        self.sock.close()
+
+    def expect(self, n):
+        end = time.time() + 2
+        while len(self.lines) < n and time.time() < end:
+            time.sleep(0.01)
+        return self.lines
+
+
+class PadTests(unittest.TestCase):
+    def setUp(self):
+        self.out = []
+        self.pad = tv.Pad(self.out.append)
+
+    def test_remote(self):
+        for name in ("a", "b", "up"):
+            self.pad.button(name, True)
+            self.pad.button(name, False)
+        self.assertEqual(self.out, ["button select down", "button select up", "button menu down", "button menu up",
+                                    "key down 82", "key up 82"])
+
+    def test_stick_holds_an_arrow(self):
+        self.pad.axis("lefty", 0.9)
+        self.pad.axis("lefty", 0.5)   # still held: no flutter
+        self.pad.axis("leftx", -0.95)  # turns
+        self.pad.axis("leftx", 0.0)
+        self.pad.axis("lefty", 0.0)
+        self.assertEqual(self.out, ["key down 81", "key up 81", "key down 80", "key up 80", "key down 81", "key up 81"][:len(self.out)])
+        self.assertEqual(self.pad.held, {})
+
+    def test_game_controller(self):
+        self.pad.set_mode("game")
+        self.pad.axis("leftx", 0.5)
+        self.pad.axis("lefty", -0.25)
+        self.pad.axis("righttrigger", 0.8)
+        self.pad.axis("righttrigger", 0.4)
+        self.pad.axis("righttrigger", 0.1)
+        self.assertEqual(self.out, ["gamepad stick left 0.500 0.000", "gamepad stick left 0.500 0.250",
+                                    "gamepad r2 down", "gamepad r2 up"])
+        self.pad.release()
+        self.assertEqual(self.out[-1], "gamepad stick left 0.000 0.000")
+
+    def test_mode_change_releases(self):
+        self.pad.button("a", True)
+        self.pad.set_mode("game")
+        self.pad.button("a", False)
+        self.assertEqual(self.out, ["button select down", "button select up"])
+
+    def test_combo(self):
+        c = tv.Combo()
+        self.assertIsNone(c.event("back", True))
+        self.assertEqual(c.event("start", True), "menu")
+        self.assertIsNone(c.event("start", False))
+        self.assertIsNone(c.event("back", False))
+        self.assertIsNone(c.event("start", True))
+        self.assertEqual(c.event("start", False), "start")  # alone it is a button again
+
+
+class PictureTests(unittest.TestCase):
+    def test_ring(self):
+        path = os.path.join(TMP, "a.ring")
+        ring = common.Ring(path)
+        self.assertIsNone(ring.frame())
+        write_ring(path, seq=5)
+        ring.checked = 0
+        seq, w, h, stride, pixels = ring.frame()
+        self.assertEqual((seq, w, h, stride), (5, 1920, 1080, 7680))
+        self.assertEqual(bytes(pixels[:4]), b"\x0a\xc8\x1e\xff")
+        self.assertTrue(ring.intact())
+        self.assertIsNone(ring.frame())  # nothing newer
+        write_ring(path, seq=1)          # the device was started again: a new file
+        ring.checked = 0
+        self.assertEqual(ring.frame()[0], 1)
+
+    def test_not_a_ring(self):
+        path = os.path.join(TMP, "b.ring")
+        with open(path, "wb") as f:
+            f.write(b"x" * 8192)
+        self.assertIsNone(common.Ring(path).frame())
+
+
+class InstallTests(unittest.TestCase):
+    def job(self, sim, **kw):
+        job = device.Job(sim, **kw)
+        job.thread.join(15)
+        self.assertTrue(job.finished)
+        return job
+
+    def test_curl_progress(self):
+        line = "40  3.62G  40  1.45G   0      0 10.91M      0   05:40   02:16   03:24 11.66M"
+        self.assertEqual(device.parse_curl(line), (40, "03:24"))
+        self.assertIsNone(device.parse_curl("Building arm64 dyld shared cache on Linux"))
+
+    def test_first_start(self):
+        device.NEED["simulator"], need = 1, device.NEED["simulator"]
+        self.addCleanup(device.NEED.__setitem__, "simulator", need)
+        sim = config()
+        self.assertFalse(device.ready(sim))
+
+        def picture():
+            while not os.path.isdir(sim.device_dir):
+                time.sleep(0.02)
+            time.sleep(1)
+            write_ring(sim.ring_path)
+        threading.Thread(target=picture, daemon=True).start()
+        job = self.job(sim, install=True)
+        self.assertIsNone(job.error)
+        self.assertTrue(device.ready(sim))
+        self.assertEqual([c[:2] for c in calls(sim)], [["runtime", "fetch"], ["device", "create"], ["start", "tvos"]])
+        self.assertIn("Apple TV 4K (3rd generation) (at 1080p)", calls(sim)[1])
+        self.assertFalse(os.path.exists(os.path.join(sim.data, "runtimes", "tvos-27.3-24K310-arm64", "bundle")))
+
+    def test_resolution_keeps_the_device(self):
+        sim = config(resolution="4k")
+        os.makedirs(os.path.join(sim.data, "runtimes", "tvos-27.3-24K310-arm64", "RuntimeRoot"))
+        os.makedirs(sim.device_dir)
+        with open(os.path.join(sim.device_dir, "model"), "w") as f:
+            f.write("Apple TV 4K (3rd generation) (at 1080p)")
+        threading.Timer(0.5, write_ring, (sim.ring_path,)).start()
+        self.assertIsNone(self.job(sim, install=False).error)
+        with open(os.path.join(sim.device_dir, "model")) as f:
+            self.assertEqual(f.read(), "Apple TV 4K (3rd generation)")
+
+    def test_running_reads_the_answer(self):
+        sim = config()
+        self.assertFalse(device.running(sim))
+        dev = FakeDevice(sim)
+        self.addCleanup(dev.close)
+        self.assertTrue(device.running(sim))
+        self.assertEqual(dev.answered, 1)
+
+    def test_errors_are_told(self):
+        sim = config()
+        need, device.NEED["simulator"] = device.NEED["simulator"], 10 ** 18
+        self.addCleanup(device.NEED.__setitem__, "simulator", need)
+        self.assertIn("Не хватает места", self.job(sim, install=True).error)
+        device.NEED["simulator"] = 1
+        os.environ["FAKE_FETCH_FAILS"] = "1"
+        self.addCleanup(os.environ.pop, "FAKE_FETCH_FAILS")
+        self.assertEqual(self.job(sim, install=True).error, "no such build")
+
+
+class ScreenTests(unittest.TestCase):
+    def app(self, sim):
+        app = tv.App()
+        self.addCleanup(app.close)
+        self.addCleanup(setattr, app, "exit", True)
+        return app
+
+    def save(self, app, name):
+        app.ui_key = None
+        app.draw()
+        pygame.image.save(app.renderer.to_surface(), os.path.join(OUT, "tvos-%s.png" % name))
+
+    def test_welcome(self):
+        app = self.app(config())
+        self.assertEqual(app.view, "welcome")
+        self.save(app, "welcome")
+        app.focus = len(app.items()) - 1
+        app.activate()
+        self.assertTrue(app.exit)
+
+    def test_picture_menu_and_input(self):
+        sim = config()
+        app = self.app(sim)
+        dev = FakeDevice(sim)
+        self.addCleanup(dev.close)
+        write_ring(sim.ring_path, color=(90, 60, 20, 255))
+        app.view, app.web_link = "tv", "http://192.168.1.2:7390/k/0123456789abcdef"
+        app.ring.checked = 0
+        self.assertTrue(app.update_screen())
+        self.save(app, "picture")
+        shot = app.renderer.to_surface()
+        self.assertEqual(tuple(shot.get_at((900, 500)))[:3], (20, 60, 90))
+        pad, combo = tv.Pad(app.hid.send), tv.Combo()
+        app.pads[0] = (None, pad, combo)
+        app.pad_button(pad, combo, "a", True)
+        app.pad_button(pad, combo, "back", True)
+        app.pad_button(pad, combo, "start", True)
+        self.assertTrue(app.menu)
+        self.assertEqual(dev.expect(2), ["button select down", "button select up"])  # released for the menu
+        app.focus = 1
+        app.activate()
+        self.assertEqual(pad.mode, "game")
+        self.assertEqual(common.load_config()["gamepad"], "game")
+        self.save(app, "menu")
+        app.pad_button(pad, combo, "b", True)
+        self.assertFalse(app.menu)
+        self.assertEqual(len(dev.lines), 2)  # the menu's own buttons never reach tvOS
+
+    def test_error(self):
+        app = self.app(config())
+        app.fail("Не хватает места: нужно около 16 ГБ")
+        self.save(app, "error")
+        self.assertIn("Выбрать другой диск", [r[0] for r in app.items()])
+
+
+class WebTests(unittest.TestCase):
+    def setUp(self):
+        self.sim = config()
+        os.makedirs(os.path.join(self.sim.device_dir, "data"))
+        self.server = web.Server(("127.0.0.1", 0), common.load_config())
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.cookie = {"Cookie": "tvos=" + common.web_key()}
+
+    def ask(self, method, path, body=None, headers=None, ours=True):
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=10)
+        h = dict(self.cookie if headers is None else headers)
+        if method == "POST" and ours:
+            h["X-Tvos"] = "1"
+        c.request(method, path, body if isinstance(body, bytes) or body is None else json.dumps(body), h)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r, data
+
+    def test_key_is_needed(self):
+        for path in ("/", "/api/apps", "/k/wrong", "/api/screen.png"):
+            self.assertEqual(self.ask("GET", path, headers={})[0].status, 403, path)
+        self.assertEqual(self.ask("POST", "/api/key", {"key": "up"}, headers={})[0].status, 403)
+        self.assertEqual(self.ask("POST", "/api/key", {"key": "up"}, ours=False)[0].status, 403)
+        r, _ = self.ask("GET", "/k/" + common.web_key(), headers={})
+        self.assertEqual(r.status, 200)
+        self.assertIn("HttpOnly; SameSite=Strict", r.getheader("Set-Cookie"))
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(TMP, "cfg", "artemevos", "tvos-web-key")).st_mode), 0o600)
+
+    def test_only_the_home_network(self):
+        check = web.Handler.local_network
+        for address, ok in (("192.168.1.5", True), ("127.0.0.1", True), ("8.8.8.8", False)):
+            fake = type("H", (), {"client_address": (address, 1)})()
+            self.assertEqual(check(fake), ok, address)
+
+    def test_apps(self):
+        self.assertEqual(json.loads(self.ask("GET", "/api/apps")[1]), [])
+        r, data = self.ask("POST", "/api/install?name=a.ipa", b"bad ipa")
+        self.assertEqual((r.status, json.loads(data)["error"]), (502, "the app is encrypted (App Store)"))
+        self.assertEqual(self.ask("POST", "/api/install?name=a.exe", b"x")[0].status, 400)
+        self.assertEqual(self.ask("POST", "/api/install?name=a.ipa", b"good ipa")[0].status, 200)
+        self.assertEqual(json.loads(self.ask("GET", "/api/apps")[1]), [{"id": "org.test", "name": "Тест", "version": "1.0"}])
+        self.assertEqual(self.ask("POST", "/api/launch", {"id": "--all"})[0].status, 400)
+        self.assertEqual(self.ask("POST", "/api/launch", {"id": "org.test"})[0].status, 200)
+        self.assertEqual(self.ask("POST", "/api/remove", {"id": "org.test"})[0].status, 200)
+        self.assertEqual(json.loads(self.ask("GET", "/api/apps")[1]), [])
+        self.assertEqual([x for x in os.listdir(self.sim.data) if x.startswith("upload-")], [])
+
+    def test_remote_and_screen(self):
+        self.assertEqual(self.ask("POST", "/api/key", {"key": "home"})[0].status, 502)  # tvOS is off
+        dev = FakeDevice(self.sim)
+        self.addCleanup(dev.close)
+        self.assertEqual(self.ask("POST", "/api/key", {"key": "home"})[0].status, 200)
+        self.assertEqual(dev.expect(2), ["button tv down", "button tv up"])
+        self.assertEqual(self.ask("POST", "/api/key", {"key": "power"})[0].status, 400)
+        self.assertEqual(self.ask("POST", "/api/type", {"text": "привет"})[0].status, 200)
+        self.assertEqual(calls(self.sim)[-1], ["--phone", "tvos", "type", "--", "привет"])
+        self.assertEqual(self.ask("GET", "/api/screen.png")[1], b"\x89PNG fake")
+
+
+class CommandTests(unittest.TestCase):
+    def cli(self, *args):
+        env = dict(os.environ, ARTEMEVOS_TVOS_LIB=LIB, PYTHONIOENCODING="utf-8")
+        return subprocess.run([sys.executable, CLI] + list(args), env=env, capture_output=True, text=True, timeout=20)
+
+    def test_commands(self):
+        sim = config()
+        self.assertIn("нет", self.cli("status").stdout)
+        ipa = os.path.join(TMP, "x.ipa")
+        with open(ipa, "wb") as f:
+            f.write(b"good ipa")
+        self.assertEqual(self.cli("install", ipa).returncode, 0)
+        self.assertIn("org.test", self.cli("apps").stdout)
+        self.assertEqual(self.cli("x86sim", "logs", "--follow").returncode, 0)
+        self.assertEqual(calls(sim)[-1], ["--phone", "tvos", "logs", "--follow"])
+        r = self.cli("install", "/nowhere.ipa")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Нет такого файла", r.stderr)
+        self.assertEqual(self.cli("key", "up").returncode, 1)  # off
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

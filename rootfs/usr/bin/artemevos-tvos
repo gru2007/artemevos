@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Control the Apple TV of the tvOS mode from a terminal or over SSH."""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+LIB = os.environ.get("ARTEMEVOS_TVOS_LIB", "/usr/lib/artemevos/tvos")
+sys.path.insert(0, LIB)
+sys.dont_write_bytecode = True
+import apps  # noqa: E402
+import common  # noqa: E402
+import device  # noqa: E402
+
+
+def size(path):
+    try:
+        out = subprocess.run(["du", "-sB1", path], capture_output=True, text=True, timeout=120).stdout
+        return "%.1f ГБ" % (int(out.split()[0]) / common.GB)
+    except (OSError, IndexError, ValueError, subprocess.SubprocessError):
+        return "?"
+
+
+def cmd_status(sim, a):
+    ok = device.ready(sim)
+    print("Система:    ", "настоящая прошивка" if sim.system == "retail" else "симулятор Apple TV")
+    print("Установлена:", "да, " + size(sim.data) if ok else "нет (выберите tvOS на экране выбора режима)")
+    print("Папка:      ", sim.data)
+    print("Работает:   ", "да" if apps.running(sim) else "нет")
+    url = common.web_url(sim.cfg)
+    print("Веб-панель: ", url if url and apps.running(sim) else "открыта, пока работает режим tvOS" if url else "выключена")
+
+
+def cmd_start(sim, a):
+    os.execvp("artemevos-session", ["artemevos-session", "tvos"])
+
+
+def cmd_apps(sim, a):
+    rows = apps.installed(sim)
+    for r in rows:
+        print("%-44s %s %s" % (r["id"], r["name"], r["version"]))
+    if not rows:
+        print("Своих приложений нет. Установить: artemevos-tvos install файл.ipa")
+
+
+def cmd_install(sim, a):
+    for path in a.file:
+        if not path.startswith(("http://", "https://")):
+            path = os.path.abspath(path)
+            if not os.path.exists(path):
+                raise common.SimError("Нет такого файла: %s" % path)
+        print("Устанавливаю", path)
+        apps.install(sim, path)
+
+
+def cmd_key(sim, a):
+    for name in a.name:
+        apps.press(sim, name)
+
+
+def cmd_screenshot(sim, a):
+    out = os.path.abspath(a.file or "tvos.png")
+    sim.run("screenshot", out, device=True)
+    print(out)
+
+
+def cmd_link(sim, a):
+    url = common.web_url(sim.cfg)
+    if not url:
+        raise common.SimError("Веб-панель выключена или нет сети")
+    print(url, flush=True)
+    if shutil.which("qrencode"):
+        subprocess.run(["qrencode", "-t", "ANSIUTF8", url])
+
+
+def cmd_erase(sim, a):
+    if input("Стереть приложения и настройки Apple TV? Вернуть их нельзя. [y/N] ").strip().lower() not in ("y", "yes", "д", "да"):
+        return
+    sim.run("stop", sim.device, timeout=60)
+    sim.run("erase", device=True)
+    print("Готово: tvOS как после установки")
+
+
+def cmd_raw(sim, a):
+    # everything else x86Sim can do: logs, net, saved, view ...
+    os.execvpe(common.APPIMAGE, sim.argv(*a.args, device=True), sim.env())
+
+
+def main():
+    p = argparse.ArgumentParser(prog="artemevos-tvos", description="Управление режимом tvOS")
+    sub = p.add_subparsers(dest="cmd", metavar="команда")
+
+    def add(name, fn, text, *args):
+        s = sub.add_parser(name, help=text, description=text)
+        for flags, kw in args:
+            s.add_argument(*flags, **kw)
+        s.set_defaults(fn=fn)
+
+    ident = (("id",), {"help": "идентификатор из списка apps"})
+    add("status", cmd_status, "что установлено и работает ли tvOS")
+    add("start", cmd_start, "перейти в режим tvOS")
+    add("apps", cmd_apps, "список установленных приложений")
+    add("install", cmd_install, "установить .ipa или .app (файл или ссылка)", (("file",), {"nargs": "+"}))
+    add("launch", lambda s, a: apps.launch(s, a.id), "открыть приложение", ident)
+    add("stop", lambda s, a: apps.stop(s, a.id), "закрыть приложение", ident)
+    add("remove", lambda s, a: apps.remove(s, a.id), "удалить приложение", ident)
+    add("key", cmd_key, "нажать кнопку пульта: " + ", ".join(apps.KEYS), (("name",), {"nargs": "+", "choices": list(apps.KEYS)}))
+    add("type", lambda s, a: apps.type_text(s, a.text), "ввести текст в поле на экране", (("text",), {}))
+    add("screenshot", cmd_screenshot, "снимок экрана", (("file",), {"nargs": "?"}))
+    add("link", cmd_link, "ссылка и QR-код веб-панели")
+    add("erase", cmd_erase, "вернуть Apple TV к чистой системе")
+    add("x86sim", cmd_raw, "любая команда x86Sim для этой Apple TV", (("args",), {"nargs": argparse.REMAINDER}))
+    a = p.parse_args()
+    if not a.cmd:
+        p.print_help()
+        return 0
+    try:
+        a.fn(common.Sim(), a)
+    except common.SimError as e:
+        print("Ошибка: %s" % e, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

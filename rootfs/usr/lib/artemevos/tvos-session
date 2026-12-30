@@ -1,0 +1,23 @@
+#!/bin/bash
+# Fullscreen Apple TV (tvOS through x86Sim) inside cage. Select+Start on a gamepad opens the menu,
+# "Выйти к выбору режима" there ends the mode.
+set -u
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+export SDL_VIDEODRIVER=wayland PYTHONDONTWRITEBYTECODE=1
+
+systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service || \
+	echo 'tvOS: audio services could not be started' >&2
+
+/usr/bin/python3 /usr/lib/artemevos/tvos/web.py &
+web=$!
+cleanup() {
+	trap - EXIT HUP INT TERM
+	kill "$web" 2>/dev/null
+	# frees its memory for the next mode
+	/usr/bin/python3 /usr/lib/artemevos/tvos/device.py stop
+}
+trap cleanup EXIT
+trap 'exit 143' HUP INT TERM
+
+cage -s -- /usr/bin/python3 /usr/lib/artemevos/tvos/tv.py

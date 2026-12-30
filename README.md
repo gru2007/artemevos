@@ -6,13 +6,14 @@ An immutable gaming OS based on **CachyOS** and built the
 [ChimeraOS](https://github.com/ChimeraOS/chimeraos) way: the root is a read-only btrfs subvolume,
 and updates are atomic images pulled from `ghcr.io` by [frzr](https://github.com/ChimeraOS/frzr).
 
-Pick one of three modes on the start screen with a gamepad — **no password**:
+Pick one of four modes on the start screen with a gamepad — **no password**:
 
 | Mode | What runs |
 |---|---|
 | 🎮 Game mode | Steam Big Picture in Gamescope (CachyOS's SteamOS session) |
 | 🖥 Desktop | GNOME (Wayland) |
 | 📺 Android TV | Waydroid with an Android TV 16 image, fullscreen |
+| 🍏 tvOS | Apple TV simulator through [x86Sim](https://github.com/x86sim/x86sim), gamepad as the remote, installs from a phone |
 
 ## Screenshots
 

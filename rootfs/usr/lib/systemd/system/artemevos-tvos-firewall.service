@@ -1,0 +1,12 @@
+[Unit]
+Description=artemevOS: firewall rule for the tvOS web panel (systems installed before the tvOS mode)
+After=ufw.service artemevos-firstboot.service
+ConditionPathExists=/var/lib/artemevos/firstboot-done
+ConditionPathExists=!/var/lib/artemevos/tvos-firewall-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/artemevos/tvos-firewall
+
+[Install]
+WantedBy=multi-user.target

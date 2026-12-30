@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=tvOS (Apple TV)
+Comment=Fullscreen Apple TV session
+Exec=/usr/lib/artemevos/session tvos
+Type=Application
+DesktopNames=tvOS

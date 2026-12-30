@@ -23,6 +23,7 @@ ssh-copy-id ruslan@artemevos.local  # добавить свой ключ
 | 27031–27036/udp, 27036–27037/tcp | Steam Remote Play, передача игр по локальной сети |
 | 1714–1764/tcp+udp | GSConnect / KDE Connect |
 | интерфейс `waydroid0` | сеть Android |
+| 7390/tcp, только из домашних сетей | веб-панель [tvOS](tvos.md), пока работает режим |
 
 ```bash
 sudo ufw allow 8080/tcp comment 'мой сервер'

@@ -1,12 +1,12 @@
 #!/bin/bash
 # Switch mode from inside a running session — or from SSH / a TTY.
-#   artemevos-session gamescope|gnome|waydroid   -> end the running mode and start that one
+#   artemevos-session gamescope|gnome|waydroid|tvos   -> end the running mode and start that one
 #   artemevos-session menu                        -> end the running mode and show the mode picker
 set -u
 target="${1:-}"
 case "$target" in
-	gamescope|gnome|waydroid|menu) ;;
-	*) echo "usage: $(basename "$0") gamescope|gnome|waydroid|menu" >&2; exit 1 ;;
+	gamescope|gnome|waydroid|tvos|menu) ;;
+	*) echo "usage: $(basename "$0") gamescope|gnome|waydroid|tvos|menu" >&2; exit 1 ;;
 esac
 
 echo "$target" > /run/artemevos/next-session 2>/dev/null || true

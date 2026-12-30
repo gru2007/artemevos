@@ -2,7 +2,7 @@
 """artemevOS session picker — a gamepad-first greeter for greetd.
 
 Runs as the `greeter` user inside cage. Shows the available modes
-(Steam / GNOME / Waydroid TV), lets the user pick one with a gamepad,
+(Steam / GNOME / Waydroid TV / tvOS), lets the user pick one with a gamepad,
 keyboard or mouse, then asks greetd to start it for the configured user
 without a password (PAM group `nopasswdlogin`).
 
@@ -58,12 +58,20 @@ SESSIONS = [
         "icon": "tv",
         "accent": (250, 179, 135),
     },
+    {
+        "id": "tvos",
+        "title": "tvOS",
+        "subtitle": "Apple TV",
+        "icon": "appletv",
+        "accent": (203, 166, 247),
+    },
 ]
 
 SESSION_ENV = {
     "gamescope": ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=gamescope", "XDG_CURRENT_DESKTOP=gamescope"],
     "gnome": ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=gnome", "XDG_CURRENT_DESKTOP=GNOME"],
     "waydroid": ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=waydroid", "XDG_CURRENT_DESKTOP=Waydroid"],
+    "tvos": ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=tvos", "XDG_CURRENT_DESKTOP=tvOS"],
 }
 
 BG_TOP = (17, 17, 27)
@@ -498,6 +506,16 @@ def draw_icon(surf, kind, rect, color):
         # play triangle
         pts = [(cx - 8 * s, cy - 6 * s), (cx - 8 * s, cy + 14 * s), (cx + 11 * s, cy + 4 * s)]
         pygame.draw.polygon(surf, color, pts)
+    elif kind == "appletv":
+        # the box and its remote
+        box = pygame.Rect(0, 0, int(54 * s), int(34 * s))
+        box.center = (cx - int(12 * s), cy + int(4 * s))
+        pygame.draw.rect(surf, color, box, lw, border_radius=int(10 * s))
+        pygame.draw.circle(surf, color, (box.right - int(11 * s), box.centery), max(2, int(2.6 * s)))
+        remote = pygame.Rect(0, 0, int(18 * s), int(56 * s))
+        remote.center = (cx + int(32 * s), cy)
+        pygame.draw.rect(surf, color, remote, max(2, int(4 * s)), border_radius=int(7 * s))
+        pygame.draw.circle(surf, color, (remote.centerx, remote.top + int(13 * s)), max(2, int(4 * s)))
     elif kind == "power":
         r = int(16 * s)
         pygame.draw.arc(surf, color, pygame.Rect(cx - r, cy - r, 2 * r, 2 * r), math.radians(120), math.radians(420), lw)
@@ -994,7 +1012,7 @@ class Greeter:
 
         # mode list
         self.card_rects = []
-        rh, rgap, rad = int(112 * k), int(16 * k), int(20 * k)
+        rh, rgap, rad = int(90 * k), int(12 * k), int(20 * k)  # four modes and the footer fit in 1080 lines
         t = time.time()
         for i, s in enumerate(SESSIONS):
             focused = self.focus_row == 0 and i == self.focus
@@ -1017,8 +1035,8 @@ class Greeter:
             ir.center = (rect.left + int(rh * 0.62), rect.centery)
             draw_icon(scr, s["icon"], ir, dark if focused else acc)
             tx = ir.right + int(22 * k)
-            self.text(self.f_row, s["title"], fg, (tx, rect.centery - int(4 * k)), "bottomleft")
-            self.text(self.f_small, s["subtitle"], dark if focused else FG_DIM, (tx, rect.centery + int(6 * k)), "topleft")
+            self.text(self.f_row, s["title"], fg, (tx, rect.centery + int(4 * k)), "bottomleft")
+            self.text(self.f_small, s["subtitle"], dark if focused else FG_DIM, (tx, rect.centery + int(8 * k)), "topleft")
             self.text(self.f_small, str(i + 1), dark if focused else FG_DIM, (rect.right - int(22 * k), rect.centery), "midright")
             y += rh + rgap
 
@@ -1044,7 +1062,7 @@ class Greeter:
 
         # footer: logo, bluetooth, hints
         fy = self.h - pad
-        hint = "A — выбрать · крестовина — навигация · 1–3 — быстрый выбор"
+        hint = "A — выбрать · крестовина — навигация · 1–4 — быстрый выбор"
         if len(self.themes) > 1:
             hint += " · LB/RB — тема"
         hint = wrap(self.f_small, hint, inner)

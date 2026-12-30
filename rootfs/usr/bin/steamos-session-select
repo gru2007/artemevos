@@ -7,7 +7,8 @@ case "${1:-}" in
 	gnome) exec artemevos-session gnome ;;
 	gamescope|steam) exec artemevos-session gamescope ;;
 	waydroid) exec artemevos-session waydroid ;;
+	tvos) exec artemevos-session tvos ;;
 	menu) exec artemevos-session menu ;;
 	persistent|oneshot) exit 0 ;;
-	*) echo "usage: steamos-session-select plasma|gamescope|waydroid|menu" >&2; exit 1 ;;
+	*) echo "usage: steamos-session-select plasma|gamescope|waydroid|tvos|menu" >&2; exit 1 ;;
 esac
