@@ -81,11 +81,15 @@ def cmd_link(sim, a):
 def cmd_erase(sim, a):
     if input("Стереть приложения и настройки Apple TV (%s)? Вернуть их нельзя. [y/N] " % device.SYSTEM_NAMES[sim.system]).strip().lower() not in YES:
         return
-    sim.run("stop", sim.device, timeout=60)
-    sim.run("erase", device=True)
-    for name in ("artemevos-setup", "artemevos-audio"):  # what was added to the system goes in again
+    if sim.retail:
+        # x86Sim's erase knows only simulators; the next start makes a new Apple TV from the same firmware
+        if os.path.isdir(sim.device_dir):
+            sim.run("device", "delete", sim.device, "--stop", timeout=120)
+    else:
+        sim.run("stop", sim.device, timeout=60)
+        sim.run("erase", device=True)
         try:
-            os.unlink(os.path.join(sim.device_dir, name))
+            os.unlink(os.path.join(sim.device_dir, "artemevos-setup"))  # the language is set again
         except FileNotFoundError:
             pass
     print("Готово: tvOS как после установки")

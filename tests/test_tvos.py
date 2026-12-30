@@ -555,6 +555,21 @@ class CommandTests(unittest.TestCase):
         self.assertIn("Нет такого файла", r.stderr)
         self.assertEqual(self.cli("key", "up").returncode, 1)  # off
 
+    def test_erase(self):
+        sim = config()
+        os.makedirs(sim.device_dir)
+        marker = os.path.join(sim.device_dir, "artemevos-setup")
+        open(marker, "w").close()
+        self.cli("erase", stdin="n\n")
+        self.assertTrue(os.path.exists(marker))
+        self.assertEqual(self.cli("erase", stdin="y\n").returncode, 0)
+        self.assertFalse(os.path.exists(marker))
+        self.assertEqual(calls(sim)[-1], ["--phone", "tvos", "erase"])
+        sim = config(system="retail")
+        os.makedirs(sim.device_dir)
+        self.assertEqual(self.cli("erase", stdin="y\n").returncode, 0)
+        self.assertEqual(calls(sim), [["device", "delete", "tvos-retail", "--stop"]])
+
     def test_uninstall_keeps_other_files(self):
         sim = config()
         for d in ("app/0.23.0", "runtimes/x", "cache/y", "var/device-a64-tvos"):
