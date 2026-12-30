@@ -356,9 +356,9 @@ class WebTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    def cli(self, *args):
+    def cli(self, *args, stdin=""):
         env = dict(os.environ, ARTEMEVOS_TVOS_LIB=LIB, PYTHONIOENCODING="utf-8")
-        return subprocess.run([sys.executable, CLI] + list(args), env=env, capture_output=True, text=True, timeout=20)
+        return subprocess.run([sys.executable, CLI] + list(args), env=env, capture_output=True, text=True, timeout=20, input=stdin)
 
     def test_commands(self):
         sim = config()
@@ -374,6 +374,20 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("Нет такого файла", r.stderr)
         self.assertEqual(self.cli("key", "up").returncode, 1)  # off
+
+    def test_uninstall_keeps_other_files(self):
+        sim = config()
+        for d in ("app/0.23.0", "runtimes/x", "cache/y", "var/device-a64-tvos"):
+            os.makedirs(os.path.join(sim.data, d))
+        with open(os.path.join(sim.data, "photo.jpg"), "w"):
+            pass
+        os.chmod(os.path.join(sim.data, "cache", "y"), 0)
+        self.cli("uninstall", stdin="n\n")
+        self.assertTrue(os.path.isdir(os.path.join(sim.data, "app")))
+        r = self.cli("uninstall", stdin="y\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(sim.data)), ["calls.log", "photo.jpg"])
+        self.assertEqual(calls(sim), [["device", "delete", "tvos", "--stop"]])
 
 
 if __name__ == "__main__":

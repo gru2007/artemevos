@@ -132,11 +132,16 @@ class Sim:
     def hid_path(self):
         return os.path.join(self.device_dir, "data", "simhid.sock")
 
+    @property
+    def cache(self):
+        if self.custom:
+            return os.path.join(self.data, "cache")
+        return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "x86sim")
+
     def env(self):
         env = dict(os.environ)
         if self.custom:
-            env["X86SIM_DATA"] = self.data
-            env["X86SIM_CACHE"] = os.path.join(self.data, "cache")
+            env.update(X86SIM_DATA=self.data, X86SIM_CACHE=self.cache)
         # tvOS plays through PipeWire; its microphone stays off
         env.update(X86SIM_AUDIO="1", X86SIM_AUDIO_VOLUME="1", X86SIM_AUDIO_MIC="0")
         return env

@@ -83,6 +83,7 @@ artemevos-tvos x86sim logs --follow org.example.app   # любая команд�
 
 ## Удалить
 
-Удалите папку `~/.local/share/x86sim` (или `artemevos-tvos` на выбранном диске) и `~/.cache/x86sim`.
+`artemevos-tvos uninstall` удалит tvOS вместе с приложениями и освободит место. Режим останется в меню и при
+следующем запуске предложит установить её заново.
 
 Журнал режима: `journalctl -t artemevos-tvos -b`.

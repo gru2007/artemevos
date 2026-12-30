@@ -3,6 +3,7 @@
 import argparse
 import os
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -12,6 +13,9 @@ sys.dont_write_bytecode = True
 import apps  # noqa: E402
 import common  # noqa: E402
 import device  # noqa: E402
+
+
+YES = ("y", "yes", "д", "да")
 
 
 def size(path):
@@ -75,11 +79,42 @@ def cmd_link(sim, a):
 
 
 def cmd_erase(sim, a):
-    if input("Стереть приложения и настройки Apple TV? Вернуть их нельзя. [y/N] ").strip().lower() not in ("y", "yes", "д", "да"):
+    if input("Стереть приложения и настройки Apple TV? Вернуть их нельзя. [y/N] ").strip().lower() not in YES:
         return
     sim.run("stop", sim.device, timeout=60)
     sim.run("erase", device=True)
     print("Готово: tvOS как после установки")
+
+
+def cmd_uninstall(sim, a):
+    if not os.path.isdir(sim.data):
+        raise common.SimError("tvOS не установлена")
+    if input("Удалить tvOS с приложениями и данными из %s (%s)? [y/N] " % (sim.data, size(sim.data))).strip().lower() not in YES:
+        return
+    if os.path.isdir(sim.device_dir):
+        # also removes the files a plain rm may not (they belong to the namespace's root)
+        sim.run("device", "delete", sim.device, "--stop", timeout=120)
+    try:
+        for name in os.listdir(sim.cache):
+            if name.startswith("userns-") and name.endswith(".pid"):
+                with open(os.path.join(sim.cache, name)) as f:
+                    os.kill(int(f.read()), signal.SIGTERM)  # the process that holds the namespace
+    except (OSError, ValueError):
+        pass
+    # only what x86Sim made: data_dir may be a folder with other files
+    for name in ("app", "runtimes", "var", "cli", "darling-prefix", "host", "linux", "tests", "tools", "x86sim.AppImage",
+                 "setup.json", ".launch.lock"):
+        path = os.path.join(sim.data, name)
+        if os.path.islink(path) or os.path.isfile(path):
+            os.unlink(path)
+        elif os.path.isdir(path):
+            shutil.rmtree(path)
+    # overlayfs leaves work folders without any permission
+    subprocess.run(["chmod", "-R", "u+rwX", sim.cache], stderr=subprocess.DEVNULL)
+    shutil.rmtree(sim.cache, ignore_errors=True)
+    if not os.listdir(sim.data):
+        os.rmdir(sim.data)
+    print("Удалено" if not os.path.exists(sim.data) else "Удалено; в папке остались другие файлы: %s" % sim.data)
 
 
 def cmd_raw(sim, a):
@@ -110,6 +145,7 @@ def main():
     add("screenshot", cmd_screenshot, "снимок экрана", (("file",), {"nargs": "?"}))
     add("link", cmd_link, "ссылка и QR-код веб-панели")
     add("erase", cmd_erase, "вернуть Apple TV к чистой системе")
+    add("uninstall", cmd_uninstall, "удалить tvOS с диска")
     add("x86sim", cmd_raw, "любая команда x86Sim для этой Apple TV", (("args",), {"nargs": argparse.REMAINDER}))
     a = p.parse_args()
     if not a.cmd:
