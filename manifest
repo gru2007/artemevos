@@ -304,9 +304,11 @@ export X86SIM_VERSION="0.23.0"
 export X86SIM_URL="https://github.com/x86sim/x86sim/releases/download/v${X86SIM_VERSION}/x86sim-${X86SIM_VERSION}-x86_64.AppImage"
 export X86SIM_SHA256="dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466"
 # Sources of that x86Sim release's ikernel (GPL-3.0), built with tvos-ikernel/airplay-lan.patch.
-# With a new X86SIM_VERSION take the commits of its external/idroid and external/dynarmic.
-export IKERNEL_COMMIT="b243b5db1b9424b5e3fba52b77021ea4874bad8a"
-export DYNARMIC_COMMIT="d3dec14873c0a363994692b3b947d3415214d085"
+# With a new X86SIM_VERSION take the commits of external/idroid and external/dynarmic at its tag, never
+# newer ones: with later dynarmic commits Control Center and Music crashed.
+#   gh api "repos/x86sim/x86sim/contents/external?ref=vVERSION" --jq '.[]|.name+" "+.sha'
+export IKERNEL_COMMIT="f55fc94a5c0b0ff2c6cace4fcc7bc36dc0aca907"
+export DYNARMIC_COMMIT="901374fba3d33a3a3cba38822d00929bf3f2ffbf"
 # iDroid (GPL-3.0, sources: github.com/tiann/iDroid at this tag): its tvOS service (app installs,
 # DNS) and sound driver, taken from the Android release
 export IDROID_VERSION="0.14.1"

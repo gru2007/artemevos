@@ -659,7 +659,7 @@ class App:
             y = self.text(surf, self.f_small, "Веб-панель выключена в /etc/artemevos/tvos.conf", DIM, x, y, width)
         else:
             y = self.text(surf, self.f_small, "Нет сети: веб-панель недоступна", DIM, x, y, width)
-        help_text = ("A — выбор, B — назад, Y — домой, X — пауза, LB / RB — громкость" if self.pad_mode == "remote"
+        help_text = ("A — выбор, B — назад, Y — домой (держать — Пункт управления), X — пауза, LB / RB — громкость" if self.pad_mode == "remote"
                      else "Геймпад передаётся играм; Start — меню игры, Home — домой")
         self.text(surf, self.f_small, help_text, DIM, x, y + int(18 * k), width)
 

@@ -21,7 +21,7 @@ fetch dynarmic dynarmic "$DYNARMIC_COMMIT"
 git -C "$work/dynarmic" submodule --quiet update --init --recursive --depth=1
 git -C "$work/idroid" apply "$here/airplay-lan.patch"
 
-cmake -S "$work/idroid" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cmake -S "$work/idroid" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
 	-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
 	-DIDROID_DYNARMIC="$work/dynarmic" >"$work/cmake.log" 2>&1 || { tail -30 "$work/cmake.log"; exit 1; }
 nice ninja -C "$work/build" -j"${JOBS:-$(nproc)}" ikernel
