@@ -2,8 +2,8 @@
 # The AUR -git PKGBUILD lacks the TypeScript step (npm install && npm run build) that upstream
 # now needs, so this is a fixed copy pinned to a commit.
 pkgname=gnome-shell-extension-hanabi
-_commit=5cf194f6601167af20d9ad69564d76d52f24d734
-pkgver=r0.5cf194f
+_commit=82d08f3061317ce127fe56173cc910eb15fa3a00
+pkgver=r0.82d08f3
 pkgrel=1
 pkgdesc='Live Wallpaper for GNOME'
 arch=(any)

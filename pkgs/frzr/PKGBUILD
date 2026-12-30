@@ -1,6 +1,6 @@
 # frzr pinned to an upstream ChimeraOS release, plus the artemevOS defaults.
 pkgname=frzr
-pkgver=0.17.0
+pkgver=0.18.1
 pkgrel=1
 pkgdesc="Deployment and update system for read-only btrfs subvolume based operating systems"
 arch=('any')
