@@ -1,7 +1,11 @@
 """Apps, remote keys and text for tvOS: what the web panel and artemevos-tvos share."""
+import os
+import tempfile
 import time
+import urllib.request
 
 import common
+import guest
 from device import running  # noqa: F401
 
 # name -> input line without the state (SIMHID.md); arrows are keys of the keyboard, as on Apple's simulator
@@ -30,6 +34,8 @@ def type_text(sim, text):
 
 def installed(sim):
     """[{id, name, version}] of the user's apps."""
+    if sim.retail:
+        return sorted(guest.apps(sim), key=lambda a: a["name"].lower())
     out = []
     for ident, a in sim.json("listapps", device=True)["apps"].items():
         if a.get("ApplicationType") == "User":
@@ -39,16 +45,32 @@ def installed(sim):
 
 
 def install(sim, path):
+    if sim.retail:
+        if not path.startswith(("http://", "https://")):
+            return guest.install(sim, path)
+        with tempfile.TemporaryDirectory(prefix="upload-", dir=sim.data) as d:
+            local = os.path.join(d, "app.ipa")
+            try:
+                urllib.request.urlretrieve(path, local)
+            except (OSError, ValueError) as e:
+                raise common.SimError("Не удалось скачать: %s" % e) from None
+            return guest.install(sim, local)
     return sim.run("install", path, device=True, timeout=900)
 
 
 def launch(sim, ident):
+    if sim.retail:
+        return guest.call(sim, "apps.launch", bundle_id=ident)
     sim.run("launch", ident, device=True)
 
 
 def stop(sim, ident):
+    if sim.retail:
+        return guest.call(sim, "apps.terminate", bundle_id=ident)
     sim.run("terminate", ident, device=True)
 
 
 def remove(sim, ident):
+    if sim.retail:
+        return guest.call(sim, "apps.uninstall", bundle_id=ident, force=True)
     sim.run("uninstall", ident, device=True)

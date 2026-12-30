@@ -38,7 +38,12 @@ build_pkgs() {
         run su build -c "/workdir/aur-pkgs/build-aur-package.sh $p"
     done
 }
-build_image() { run /workdir/build-image.sh "local$(date +%Y%m%d%H%M)"; }
+build_ikernel() { # for the tvOS mode
+    run bash -c 'source /usr/local/lib/artemevos-build/pacman.sh
+        build_retry_repo pacman --noconfirm -Syu --needed clang lld llvm cmake ninja boost
+        /workdir/tvos-ikernel/build.sh /workdir/tvos-ikernel/ikernel'
+}
+build_image() { [ -x tvos-ikernel/ikernel ] || build_ikernel; run /workdir/build-image.sh "local$(date +%Y%m%d%H%M)"; }
 case "$what" in
     pkgs) build_pkgs ;;
     image) build_image ;;

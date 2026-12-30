@@ -32,6 +32,11 @@ if args[:2] == ["runtime", "fetch"]:
     os.makedirs(os.path.join(base, "bundle"))
     sys.stdout.write(" 40  3.62G  40  1.45G   0      0 10.91M      0   05:40   02:16   03:24 11.66M\r")
     os.makedirs(os.path.join(base, "RuntimeRoot"))
+elif args[:2] == ["firmware", "fetch"]:
+    base = os.path.join(data, "runtimes", "retail", args[2].replace(",", "-") + "_27.3.1_24K330")
+    os.makedirs(os.path.join(base, "root"))
+    sys.stderr.write("\r####                      5.2%\r########               11.5%\n")
+    open(os.path.join(base, ".ready"), "w").close()
 elif args[:2] == ["device", "create"]:
     d = os.path.join(data, "var", "device-a64-" + args[-1])
     os.makedirs(os.path.join(d, "data"))

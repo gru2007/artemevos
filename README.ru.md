@@ -13,7 +13,7 @@
 | 🎮 Игровой режим | Steam Big Picture в Gamescope (сессия SteamOS от CachyOS) |
 | 🖥 Рабочий стол | GNOME (Wayland) |
 | 📺 Android TV | Waydroid с образом Android TV 16 во весь экран |
-| 🍏 tvOS | симулятор Apple TV через [x86Sim](https://github.com/x86sim/x86sim), геймпад — пульт, приложения с телефона |
+| 🍏 tvOS | настоящая прошивка Apple TV (экспериментально) через [x86Sim](https://github.com/x86sim/x86sim), геймпад — пульт, родной AirPlay, установка .ipa с телефона |
 
 ## Скриншоты
 

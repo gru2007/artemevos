@@ -30,9 +30,12 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, address, cfg):
         super().__init__(address, Handler)
-        self.sim = common.Sim(cfg)
         self.key = common.web_key()
         self.installing = threading.Lock()
+
+    @property
+    def sim(self):
+        return common.Sim()  # the settings of now: the menu can change the system and the disk
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -95,8 +98,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         sim = self.server.sim
         try:
             if path == "/api/status":
-                return self.json({"running": apps.running(sim), "installing": self.server.installing.locked(),
-                                  "can_install": sim.system == "simulator"})
+                return self.json({"running": apps.running(sim), "installing": self.server.installing.locked()})
             if path == "/api/apps":
                 return self.json(apps.installed(sim))
             if path == "/api/screen.png":

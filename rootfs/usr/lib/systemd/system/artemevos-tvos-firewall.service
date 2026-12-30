@@ -1,8 +1,8 @@
 [Unit]
-Description=artemevOS: firewall rule for the tvOS web panel (systems installed before the tvOS mode)
+Description=artemevOS: firewall rules for the tvOS web panel and AirPlay (systems installed before them)
 After=ufw.service artemevos-firstboot.service
 ConditionPathExists=/var/lib/artemevos/firstboot-done
-ConditionPathExists=!/var/lib/artemevos/tvos-firewall-done
+ConditionPathExists=!/var/lib/artemevos/tvos-firewall-2
 
 [Service]
 Type=oneshot

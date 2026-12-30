@@ -24,6 +24,7 @@ ssh-copy-id ruslan@artemevos.local  # добавить свой ключ
 | 1714–1764/tcp+udp | GSConnect / KDE Connect |
 | интерфейс `waydroid0` | сеть Android |
 | 7390/tcp, только из домашних сетей | веб-панель [tvOS](tvos.md), пока работает режим |
+| 5000, 7000, 7100, 7010–7089/tcp и 7010–7089/udp, только из домашних сетей | AirPlay на [tvOS](tvos.md), пока работает режим |
 
 ```bash
 sudo ufw allow 8080/tcp comment 'мой сервер'

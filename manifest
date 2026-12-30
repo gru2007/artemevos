@@ -282,6 +282,7 @@ export SERVICES="\
 	artemevos-btpair \
 	artemevos-firstboot \
 	artemevos-tvos-firewall \
+	artemevos-tvos-address \
 	artemevos-waydroid-init \
 	artemevos-cloudflared \
 	koala-mihomo \
@@ -297,11 +298,20 @@ export USER_SERVICES="\
 	wireplumber \
 "
 
-# tvOS mode: x86Sim (GPL-3.0) runs Apple's tvOS simulator on this PC. The image carries only
-# x86Sim; tvOS itself is downloaded from Apple by the user on the mode's first start.
+# tvOS mode: x86Sim (GPL-3.0) runs Apple's tvOS on this PC. The image carries only x86Sim and
+# the open parts below; tvOS itself is downloaded from Apple by the user on the mode's first start.
 export X86SIM_VERSION="0.23.0"
 export X86SIM_URL="https://github.com/x86sim/x86sim/releases/download/v${X86SIM_VERSION}/x86sim-${X86SIM_VERSION}-x86_64.AppImage"
 export X86SIM_SHA256="dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466"
+# Sources of that x86Sim release's ikernel (GPL-3.0), built with tvos-ikernel/airplay-lan.patch.
+# With a new X86SIM_VERSION take the commits of its external/idroid and external/dynarmic.
+export IKERNEL_COMMIT="b243b5db1b9424b5e3fba52b77021ea4874bad8a"
+export DYNARMIC_COMMIT="d3dec14873c0a363994692b3b947d3415214d085"
+# iDroid (GPL-3.0, sources: github.com/tiann/iDroid at this tag): its tvOS service (app installs,
+# DNS) and sound driver, taken from the Android release
+export IDROID_VERSION="0.14.1"
+export IDROID_URL="https://github.com/tiann/iDroid/releases/download/v${IDROID_VERSION}/iDroid-v${IDROID_VERSION}.apk"
+export IDROID_SHA256="9ba070c3219b84fbe05c4b816082b4c075cf97fd69239fcdcf19f40a0f522732"
 
 export FILES_TO_DELETE="\
 	/boot/initramfs-linux-fallback.img \

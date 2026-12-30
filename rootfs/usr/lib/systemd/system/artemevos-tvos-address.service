@@ -1,0 +1,17 @@
+# tvOS tells the home network its address for AirPlay: the one from which 192.0.2.1 would be reached
+# (a documentation address; nothing is sent). With a VPN on, that would be the VPN's address, which no
+# phone can reach. This rule asks the ordinary routes instead, for this range alone.
+[Unit]
+Description=artemevOS: home network address for tvOS AirPlay while a VPN is on
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/bin/ip -4 rule del priority 8990
+ExecStart=/usr/bin/ip -4 rule add priority 8990 to 192.0.2.0/24 lookup main
+ExecStop=-/usr/bin/ip -4 rule del priority 8990
+
+[Install]
+WantedBy=multi-user.target

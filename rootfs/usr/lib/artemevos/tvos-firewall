@@ -1,9 +1,12 @@
 #!/bin/bash
-# Let phones and computers of the home network open the tvOS web panel (tvos.conf: web_port).
-# The panel listens only while the tvOS mode runs and asks for its key.
+# Home network only: the tvOS web panel (tvos.conf: web_port) and AirPlay to the Apple TV.
+# Both listen only while the tvOS mode runs; the panel asks for its key, AirPlay for a code.
 set -eu
 port=$(sed -n 's/^web_port *= *\([0-9]\+\).*/\1/p' /etc/artemevos/tvos.conf)
 for net in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
 	ufw allow from "$net" to any port "${port:-7390}" proto tcp comment 'tvOS web panel'
+	# 7010-7089: AIRPLAY_PORTS in tvos/common.py
+	ufw allow from "$net" to any port 5000,7000,7100,7010:7089 proto tcp comment 'tvOS AirPlay'
+	ufw allow from "$net" to any port 7010:7089 proto udp comment 'tvOS AirPlay'
 done
-touch /var/lib/artemevos/tvos-firewall-done
+touch /var/lib/artemevos/tvos-firewall-2

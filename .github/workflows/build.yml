@@ -34,7 +34,7 @@ jobs:
           for f in rootfs/usr/bin/* rootfs/usr/lib/artemevos/*; do
             [ -f "$f" ] && head -n1 "$f" | grep -qE '^#!.*/(env )?(ba)?sh$' && scripts+=("$f")
           done
-          shellcheck -S error build-image.sh build-local.sh build-tools/*.sh "${scripts[@]}"
+          shellcheck -S error build-image.sh build-local.sh build-tools/*.sh tvos-ikernel/*.sh "${scripts[@]}"
           for m in rootfs/usr/lib/frzr.d/*.migration; do bash -n "$m"; done
 
   build:
@@ -75,6 +75,13 @@ jobs:
             docker run --rm -v "$PWD":/workdir artemevos-builder su build -c "/workdir/aur-pkgs/build-aur-package.sh $p"
           done
           ls -l pkgs aur-pkgs
+
+      - name: Build ikernel for the tvOS mode
+        run: |
+          docker run --rm -v "$PWD":/workdir artemevos-builder bash -c '
+            source /usr/local/lib/artemevos-build/pacman.sh
+            build_retry_repo pacman --noconfirm -Syu --needed clang lld llvm cmake ninja boost
+            /workdir/tvos-ikernel/build.sh /workdir/tvos-ikernel/ikernel'
 
       - name: Build system image
         id: image

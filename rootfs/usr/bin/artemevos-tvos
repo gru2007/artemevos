@@ -28,7 +28,7 @@ def size(path):
 
 def cmd_status(sim, a):
     ok = device.ready(sim)
-    print("Система:    ", "настоящая прошивка" if sim.system == "retail" else "симулятор Apple TV")
+    print("Система:    ", device.SYSTEM_NAMES[sim.system])
     print("Установлена:", "да, " + size(sim.data) if ok else "нет (выберите tvOS на экране выбора режима)")
     print("Папка:      ", sim.data)
     print("Работает:   ", "да" if apps.running(sim) else "нет")
@@ -79,10 +79,15 @@ def cmd_link(sim, a):
 
 
 def cmd_erase(sim, a):
-    if input("Стереть приложения и настройки Apple TV? Вернуть их нельзя. [y/N] ").strip().lower() not in YES:
+    if input("Стереть приложения и настройки Apple TV (%s)? Вернуть их нельзя. [y/N] " % device.SYSTEM_NAMES[sim.system]).strip().lower() not in YES:
         return
     sim.run("stop", sim.device, timeout=60)
     sim.run("erase", device=True)
+    for name in ("artemevos-setup", "artemevos-audio"):  # what was added to the system goes in again
+        try:
+            os.unlink(os.path.join(sim.device_dir, name))
+        except FileNotFoundError:
+            pass
     print("Готово: tvOS как после установки")
 
 
@@ -91,9 +96,10 @@ def cmd_uninstall(sim, a):
         raise common.SimError("tvOS не установлена")
     if input("Удалить tvOS с приложениями и данными из %s (%s)? [y/N] " % (sim.data, size(sim.data))).strip().lower() not in YES:
         return
-    if os.path.isdir(sim.device_dir):
-        # also removes the files a plain rm may not (they belong to the namespace's root)
-        sim.run("device", "delete", sim.device, "--stop", timeout=120)
+    for name in common.DEVICES.values():
+        if os.path.isdir(sim.dir_of(name)):
+            # also removes the files a plain rm may not (they belong to the namespace's root)
+            sim.run("device", "delete", name, "--stop", timeout=120)
     try:
         for name in os.listdir(sim.cache):
             if name.startswith("userns-") and name.endswith(".pid"):
@@ -136,7 +142,7 @@ def main():
     add("status", cmd_status, "что установлено и работает ли tvOS")
     add("start", cmd_start, "перейти в режим tvOS")
     add("apps", cmd_apps, "список установленных приложений")
-    add("install", cmd_install, "установить .ipa или .app (файл или ссылка)", (("file",), {"nargs": "+"}))
+    add("install", cmd_install, "установить .ipa (файл или ссылка)", (("file",), {"nargs": "+"}))
     add("launch", lambda s, a: apps.launch(s, a.id), "открыть приложение", ident)
     add("stop", lambda s, a: apps.stop(s, a.id), "закрыть приложение", ident)
     add("remove", lambda s, a: apps.remove(s, a.id), "удалить приложение", ident)

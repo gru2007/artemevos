@@ -24,6 +24,7 @@ button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
 input{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
 form{margin-top:12px}form.row button{flex:0 0 auto}
+[hidden]{display:none!important}
 #drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:20px;text-align:center;cursor:pointer;margin-bottom:12px}
 #drop.over{border-color:var(--accent)}#drop input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
 #drop:focus-within{outline:3px solid var(--accent)}
@@ -49,11 +50,11 @@ img{width:100%;border-radius:12px;display:block;margin-top:12px}img:not([src]){d
 <div class="row" style="margin-top:12px"><button id="shot">Показать экран</button></div>
 <img id="screen" alt="Экран tvOS">
 </section>
-<section id="appbox">
+<section>
 <h2>Приложения</h2>
 <label id="drop"><input id="file" type="file"><b>Выберите .ipa</b><br><span class="dim">или перетащите файл сюда</span></label>
 <progress id="bar" max="1" hidden></progress>
-<p class="dim">Подходят незашифрованные .ipa для Apple TV. Файлы из App Store зашифрованы и не установятся.</p>
+<p class="dim">Подходят расшифрованные .ipa для Apple TV. Файлы из App Store зашифрованы и не установятся.</p>
 <ul id="apps"></ul>
 </section>
 </main>
@@ -76,9 +77,7 @@ $('shot').onclick=()=>run(async()=>{const r=await fetch('/api/screen.png');if(!r
   const old=$('screen').src;$('screen').src=URL.createObjectURL(await r.blob());if(old)URL.revokeObjectURL(old)});
 async function load(){
   const s=await (await fetch('/api/status')).json();
-  $('appbox').hidden=!s.can_install;
   if(!s.running)return msg('tvOS ещё запускается');
-  if(!s.can_install)return;
   const r=await fetch('/api/apps'),list=await r.json();if(!r.ok)throw Error(list.error);
   $('apps').replaceChildren(...list.map(a=>{
     const li=document.createElement('li'),d=document.createElement('div'),n=document.createElement('b'),v=document.createElement('small');

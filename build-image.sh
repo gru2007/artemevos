@@ -145,6 +145,24 @@ x86sim="${BUILD_PATH}/usr/lib/artemevos/tvos/x86sim.AppImage"
 curl -fL --retry 3 --no-progress-meter -o "${x86sim}" "${X86SIM_URL}"
 echo "${X86SIM_SHA256}  ${x86sim}" | sha256sum -c -
 chmod 755 "${x86sim}"
+# ... and what the real tvOS firmware needs besides it (tvos/guest.py)
+guest="${BUILD_PATH}/usr/lib/artemevos/tvos/guest"
+apk=$(mktemp)
+curl -fL --retry 3 --no-progress-meter -o "${apk}" "${IDROID_URL}"
+echo "${IDROID_SHA256}  ${apk}" | sha256sum -c -
+python - "${apk}" "${guest}" <<'PY'
+import os, sys, zipfile
+apk, out = zipfile.ZipFile(sys.argv[1]), sys.argv[2]
+for name, target in (("assets/daemons-tv/idroid-daemon", "idroid-daemon"),
+                     ("assets/audio/iDroidAudio.driver/iDroidAudio", "iDroidAudio.driver/iDroidAudio"),
+                     ("assets/audio/iDroidAudio.driver/Info.plist", "iDroidAudio.driver/Info.plist")):
+    path = os.path.join(out, target)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(apk.read(name))
+PY
+rm -f "${apk}"
+install -m755 tvos-ikernel/ikernel "${guest}/ikernel"
 
 arch-chroot "${BUILD_PATH}" /bin/bash <<EOF
 set -e

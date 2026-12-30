@@ -13,7 +13,7 @@ Pick one of four modes on the start screen with a gamepad — **no password**:
 | 🎮 Game mode | Steam Big Picture in Gamescope (CachyOS's SteamOS session) |
 | 🖥 Desktop | GNOME (Wayland) |
 | 📺 Android TV | Waydroid with an Android TV 16 image, fullscreen |
-| 🍏 tvOS | Apple TV simulator through [x86Sim](https://github.com/x86sim/x86sim), gamepad as the remote, installs from a phone |
+| 🍏 tvOS | real Apple TV firmware (experimental) through [x86Sim](https://github.com/x86sim/x86sim), gamepad as the remote, native AirPlay, .ipa installs from a phone |
 
 ## Screenshots
 

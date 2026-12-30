@@ -22,11 +22,13 @@ USER_CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME,
 RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
 
 DEFAULTS = {
-    "data_dir": "", "system": "simulator", "resolution": "1080p", "build": "24K310",
-    "gamepad": "remote", "web": "true", "web_port": "7390",
+    "data_dir": "", "system": "retail", "resolution": "1080p", "build": "24K310",
+    "gamepad": "remote", "airplay": "true", "web": "true", "web_port": "7390",
 }
 DEVICES = {"simulator": "tvos", "retail": "tvos-retail"}
 RETAIL_MODEL = "AppleTV14,1"
+# ports of tvOS's AirPlay receiver besides its fixed 5000, 7000 and 7100 (tvos-firewall opens them)
+AIRPLAY_PORTS = "7010-7089"
 GB = 1000 ** 3
 
 
@@ -113,8 +115,9 @@ class Sim:
 
     def __init__(self, cfg=None):
         self.cfg = cfg if cfg is not None else load_config()
-        self.system = self.cfg["system"] if self.cfg["system"] in DEVICES else "simulator"
+        self.system = self.cfg["system"] if self.cfg["system"] in DEVICES else DEFAULTS["system"]
         self.device = DEVICES[self.system]
+        self.retail = self.system == "retail"
         base = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
         self.data = os.path.expanduser(self.cfg["data_dir"].strip()) or os.path.join(base, "x86sim")
         self.custom = bool(self.cfg["data_dir"].strip())
@@ -122,7 +125,10 @@ class Sim:
     # paths ---------------------------------------------------------------
     @property
     def device_dir(self):
-        return os.path.join(self.data, "var", "device-a64-" + self.device)
+        return self.dir_of(self.device)
+
+    def dir_of(self, device):
+        return os.path.join(self.data, "var", "device-a64-" + device)
 
     @property
     def ring_path(self):
@@ -144,6 +150,8 @@ class Sim:
             env.update(X86SIM_DATA=self.data, X86SIM_CACHE=self.cache)
         # tvOS plays through PipeWire; its microphone stays off
         env.update(X86SIM_AUDIO="1", X86SIM_AUDIO_VOLUME="1", X86SIM_AUDIO_MIC="0")
+        if self.retail and self.cfg.getboolean("airplay", fallback=True):
+            env["IDROID_AIRPLAY_LAN"] = AIRPLAY_PORTS  # tvos-ikernel/airplay-lan.patch
         return env
 
     # commands --------------------------------------------------------------
@@ -272,9 +280,7 @@ class Hid:
             for _ in range(2):
                 try:
                     if self.sock is None:
-                        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                        self.sock.settimeout(0.5)
-                        _connect(self.sock, self.path)
+                        self.sock = unix_socket(self.path, 0.5)
                     self.sock.sendall(line.encode() + b"\n")
                     return True
                 except OSError:
@@ -298,8 +304,19 @@ class Hid:
             self.sock = None
 
 
+def unix_socket(path, timeout):
+    """A connected socket, also for a path longer than a Unix socket address (108 bytes)."""
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    try:
+        _connect(sock, path)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
 def _connect(sock, path):
-    """connect(), also for a path longer than a Unix socket address (108 bytes): through /proc/self/fd."""
     if len(os.fsencode(path)) < 108:
         return sock.connect(path)
     fd = os.open(os.path.dirname(path), os.O_PATH | os.O_DIRECTORY)

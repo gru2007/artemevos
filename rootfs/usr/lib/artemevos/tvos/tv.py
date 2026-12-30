@@ -8,6 +8,7 @@ Exits with 0 when the user goes back to the mode picker.
 import io
 import os
 import subprocess
+import signal
 import sys
 import threading
 import time
@@ -232,7 +233,7 @@ class App:
         self.ui_tex = None          # our own screens and the menu
         self.ui_key = None
         self.pads = {}              # instance id -> (controller, Pad, Combo)
-        self.pad_mode = "game" if self.cfg["gamepad"] == "game" else "remote"
+        self.pad_mode = self.wanted_pad_mode()
         self.focus = 0
         self.menu = False
         self.web_link = common.web_url(self.cfg)
@@ -246,6 +247,10 @@ class App:
         self.off = False
         threading.Thread(target=self.watch, daemon=True).start()
         self.start()
+
+    def wanted_pad_mode(self):
+        # Apple's firmware gets no game controller from x86Sim yet
+        return "game" if self.cfg["gamepad"] == "game" and not self.sim.retail else "remote"
 
     def resize(self):
         self.w, self.h = self.window.size
@@ -303,6 +308,7 @@ class App:
         self.ring.close()
         self.hid = common.Hid(self.sim.hid_path)
         self.ring = common.Ring(self.sim.ring_path)
+        self.screen_tex = None
 
     def fail(self, text):
         self.view, self.error, self.focus, self.menu = "error", text, 0, False
@@ -348,20 +354,24 @@ class App:
                     rows.append((p["label"], free + " — мало", None))
                 else:
                     rows.append((p["label"], free, lambda p=p: self.install(p)))
-            return rows + [("Назад к выбору режима", "", self.quit)]
+            return rows + [("Система", device.SYSTEM_NAMES[self.sim.system], self.switch_system),
+                           ("Назад к выбору режима", "", self.quit)]
         if self.view == "work":
             return [("Отмена" if self.job.install else "Назад к выбору режима", "", self.quit)]
         if self.view == "error":
             rows = [("Повторить", "", self.start)]
             if self.sim.custom:
                 rows.append(("Выбрать другой диск", "", self.forget_place))
+            rows.append(("Система", device.SYSTEM_NAMES[self.sim.system], self.switch_system))
             return rows + [("Назад к выбору режима", "", self.quit)]
         if self.menu:
-            return [
-                ("Продолжить", "", self.close_menu),
-                ("Геймпад", "пульт" if self.pad_mode == "remote" else "игровой", self.toggle_pad),
+            rows = [("Продолжить", "", self.close_menu)]
+            if not self.sim.retail:  # the real firmware: always a remote, always 4K
+                rows += [("Геймпад", "пульт" if self.pad_mode == "remote" else "игровой", self.toggle_pad),
+                         ("Разрешение", self.cfg["resolution"], self.toggle_resolution)]
+            return rows + [
                 ("Снимок экрана", "", self.screenshot),
-                ("Разрешение", self.cfg["resolution"], self.toggle_resolution),
+                ("Система", device.SYSTEM_NAMES[self.sim.system], self.switch_system),
                 ("Перезапустить tvOS", "", self.restart),
                 ("Выйти к выбору режима", "", self.quit),
             ]
@@ -372,6 +382,25 @@ class App:
         self.reload()
         self.places = device.places(self.sim)
         self.view, self.focus = "welcome", 0
+
+    def switch_system(self):
+        """The real firmware <-> the simulator. Each keeps its own Apple TV; the other one is installed when chosen."""
+        old, was_on = self.sim, self.view in ("tv", "error")
+        common.save_setting("system", "simulator" if old.retail else "retail")
+        self.close_menu()
+        self.reload()
+        self.pad_mode = self.wanted_pad_mode()
+        for _c, pad, _combo in self.pads.values():
+            pad.set_mode(self.pad_mode)
+        if device.ready(self.sim):
+            self.view = "work"
+            self.job = device.Job(self.sim, install=False, stop_first=old if was_on else None)
+        else:
+            if was_on:  # its memory is needed for the other one
+                self.background(lambda: old.run("stop", old.device, timeout=60))
+            focus = self.focus if self.view == "welcome" else 0
+            self.places = device.places(self.sim)
+            self.view, self.focus = "welcome", focus
 
     def open_menu(self):
         if self.view != "tv":
@@ -675,6 +704,10 @@ class App:
 
 def main():
     app = App()
+
+    def leave(_signum, _frame):
+        app.exit = True  # so that close() also stops a start that is under way
+    signal.signal(signal.SIGTERM, leave)
     try:
         app.run()
     finally:

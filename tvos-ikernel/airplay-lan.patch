@@ -1,0 +1,78 @@
+diff --git a/kernel/bsd_net.cpp b/kernel/bsd_net.cpp
+index 1e20329..85bd77b 100644
+--- a/kernel/bsd_net.cpp
++++ b/kernel/bsd_net.cpp
+@@ -3092,7 +3092,55 @@ bool filter_carplay_peer(int fd, uint32_t peer) {
+   return setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &filter, sizeof filter) == 0;
+ }
+ 
++bool loopback(const sockaddr_storage& ss);
++
++// artemevOS: the Apple TV's own AirPlay receiver answers the home network when the session asks
++// for it (IDROID_AIRPLAY_LAN=first-last). Only its two programs do; every other listener stays
++// on the loopback interface. The ports it lets the system choose come from the given range, so
++// that the host's firewall can open just these.
++bool airplay_receiver(unsigned* first = nullptr, unsigned* last = nullptr) {
++  static const auto range = [] {
++    std::pair<unsigned, unsigned> r{0, 0};
++    const char* v = getenv("IDROID_AIRPLAY_LAN");
++    if (!v || sscanf(v, "%u-%u", &r.first, &r.second) != 2 || r.first < 1024 ||
++        r.first > r.second || r.second > 65535)
++      r = {0, 0};
++    return r;
++  }();
++  if (!range.first || !identity::tv() ||
++      (strcmp(g_exe_path, "/Applications/TVAirPlay.app/TVAirPlay") &&
++       strcmp(g_exe_path, "/usr/libexec/airplayd")))
++    return false;
++  if (first) *first = range.first;
++  if (last) *last = range.second;
++  return true;
++}
++
++// Binds an Internet socket that asks for any port to one of the range. False: none was free, or
++// the address is not one for the network.
++bool bind_airplay_range(int fd, const Address& addr) {
++  unsigned first = 0, last = 0;
++  if (!airplay_receiver(&first, &last)) return false;
++  sockaddr_storage want = addr.storage;
++  uint16_t* port_be = nullptr;
++  if (want.ss_family == AF_INET) {
++    port_be = &reinterpret_cast<sockaddr_in&>(want).sin_port;
++  } else if (want.ss_family == AF_INET6) {
++    port_be = &reinterpret_cast<sockaddr_in6&>(want).sin6_port;
++  }
++  if (!port_be || *port_be || loopback(want)) return false;
++  static std::atomic<unsigned> turn{static_cast<unsigned>(getpid())};
++  const unsigned count = last - first + 1, start = turn.fetch_add(1);
++  for (unsigned i = 0; i < count; ++i) {
++    *port_be = htons(static_cast<uint16_t>(first + (start + i) % count));
++    if (!bind(fd, reinterpret_cast<const sockaddr*>(&want), addr.len)) return true;
++    if (errno != EADDRINUSE) return false;
++  }
++  return false;
++}
++
+ Sys bind_guest(int fd, Address& addr) {
++  if (bind_airplay_range(fd, addr)) return Sys::ok();
+   const auto link = wifi::carplay_link();
+   auto ordinary = [&] {
+     Sys res = host(bind(fd, addr.ptr(), addr.len));
+@@ -3598,6 +3646,7 @@ Sys listen_socket(int fd, int backlog) {
+       if (carplay_callback(fd, link, local.storage, nullptr)) return host(listen(fd, backlog));
+     }
+   }
++  if (airplay_receiver()) return host(listen(fd, backlog));
+   if (!getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) && (domain == AF_INET || domain == AF_INET6) &&
+       setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3) != 0)
+     ILOG(kMissing, "listen fd %d: not bound to the loopback interface (%s)", fd, strerror(errno));
+@@ -3621,7 +3670,8 @@ Sys accept_socket(int fd, uint64_t dst, uint64_t len) {
+   // Through the loopback interface everything is the device's own, whatever address it used.
+   char dev[16] = {};
+   socklen_t dev_len = sizeof dev;
+-  bool local = !getsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, dev, &dev_len) && !strcmp(dev, "lo");
++  bool local = airplay_receiver() ||
++               (!getsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, dev, &dev_len) && !strcmp(dev, "lo"));
+   auto meta = socket_meta(fd, false);
+   auto accepted = meta_install_fresh(conn, peer.storage.ss_family == AF_INET || peer.storage.ss_family == AF_INET6);
+   if (accepted) accepted->connect_attempted.store(true, std::memory_order_release);

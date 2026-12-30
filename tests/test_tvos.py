@@ -1,8 +1,11 @@
 """tvOS mode without tvOS: gamepad mapping, frames, input socket, install steps, web panel, CLI."""
 import http.client
+import http.server
 import json
 import os
+import plistlib
 import socket
+import socketserver
 import stat
 import struct
 import subprocess
@@ -21,13 +24,15 @@ TMP = tempfile.mkdtemp(prefix="tv", dir="/tmp")
 FAKE = os.path.join(HERE, "fake_x86sim.py")
 os.chmod(FAKE, os.stat(FAKE).st_mode | stat.S_IXUSR)
 os.environ.update(XDG_CONFIG_HOME=os.path.join(TMP, "cfg"), XDG_RUNTIME_DIR=TMP, ARTEMEVOS_TVOS_APPIMAGE=FAKE,
-                  ARTEMEVOS_TVOS_CONF=os.path.join(TMP, "tvos.conf"), SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
+                  ARTEMEVOS_TVOS_CONF=os.path.join(TMP, "tvos.conf"),
+                  ARTEMEVOS_TVOS_GUEST=os.path.join(TMP, "guest"), SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy",
                   SDL_RENDER_DRIVER="software", ARTEMEVOS_TVOS_WINDOW="1920x1080", LANG="C")
 sys.dont_write_bytecode = True
 sys.path.insert(0, LIB)
 import apps  # noqa: E402
 import common  # noqa: E402
 import device  # noqa: E402
+import guest  # noqa: E402
 import tv  # noqa: E402
 import web  # noqa: E402
 import pygame  # noqa: E402
@@ -38,11 +43,76 @@ os.makedirs(OUT, exist_ok=True)
 def config(**values):
     """Settings in a fresh data folder."""
     values.setdefault("data_dir", tempfile.mkdtemp(dir=TMP))
+    values.setdefault("system", "simulator")
     with open(os.environ["ARTEMEVOS_TVOS_CONF"], "w") as f:
         f.write("[tvos]\n" + "".join("%s = %s\n" % kv for kv in values.items()))
     if os.path.exists(common.USER_CONF):
         os.unlink(common.USER_CONF)
     return common.Sim()
+
+
+def make_parts(sim):
+    """The image's guest parts, and x86Sim's unpacked programs."""
+    driver = os.path.join(guest.PARTS, "iDroidAudio.driver")
+    os.makedirs(driver, exist_ok=True)
+    for path, text in (("ikernel", "ours"), ("idroid-daemon", "daemon"), ("iDroidAudio.driver/iDroidAudio", "sound"),
+                       ("iDroidAudio.driver/Info.plist", "<string>iPhoneOS</string>")):
+        with open(os.path.join(guest.PARTS, path), "w") as f:
+            f.write(text)
+    tools = os.path.join(sim.data, "app", "0.23.0", "bin")
+    os.makedirs(tools)
+    with open(os.path.join(tools, "ikernel"), "w") as f:
+        f.write("theirs")
+    with open(os.path.join(tools, "fwprep"), "w") as f:
+        f.write('#!/bin/sh\n[ "$1" = tv-binary ] && { printf tv-; cat "$2"; } > "$3"\n')
+    os.chmod(os.path.join(tools, "fwprep"), 0o755)
+    return tools
+
+
+class FakeDaemon(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    """idroid-daemon's part that is used here."""
+    daemon_threads = True
+
+    def __init__(self, sim):
+        self.apps, self.calls, self.upload = {}, [], None
+        os.makedirs(sim.device_dir, exist_ok=True)
+        super().__init__(os.path.join(sim.device_dir, "idroid-daemon.sock"), self.Handler)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def address_string(self):
+            return ""
+
+        def log_message(self, *a):
+            pass
+
+        def body(self):
+            return self.rfile.read(int(self.headers["Content-Length"]))
+
+        def reply(self, value, code=200):
+            data = json.dumps(value).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_PUT(self):
+            self.server.upload = self.body()
+            self.reply({"result": {}})
+
+        def do_POST(self):
+            q, s = json.loads(self.body()), self.server
+            method, p = q["method"], q["params"]
+            s.calls.append((method, p))
+            if method == "apps.list":
+                return self.reply({"result": {"apps": list(s.apps.values())}})
+            if method == "apps.install":
+                if s.upload != b"good ipa":
+                    return self.reply({"error": {"code": "failed", "message": "main binary is encrypted"}}, 400)
+                s.apps["org.test"] = {"bundle_id": "org.test", "name": "Тест", "version": "1.0", "type": "user"}
+            if method == "apps.uninstall":
+                del s.apps[p["bundle_id"]]
+            self.reply({"result": {}})
 
 
 def calls(sim):
@@ -189,6 +259,75 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(device.parse_curl(line), (40, "03:24"))
         self.assertIsNone(device.parse_curl("Building arm64 dyld shared cache on Linux"))
 
+        self.assertEqual(device.parse_curl("#######                 11.5%"), (11.5, None))
+        self.assertEqual(device.parse_curl("##O=-   #"), None)
+
+    def test_time_left(self):
+        eta = device.Eta()
+        self.assertIsNone(eta.left(20.0, now=100))  # resumed at 20 %
+        self.assertIsNone(eta.left(20.2, now=110))
+        self.assertEqual(eta.left(30.0, now=160), "7 мин")
+        self.assertEqual(eta.left(99.0, now=560), "меньше минуты")
+
+    def test_real_firmware(self):
+        self.assertEqual(common.DEFAULTS["system"], "retail")
+        need, device.NEED["retail"] = device.NEED["retail"], 1
+        self.addCleanup(device.NEED.__setitem__, "retail", need)
+        sim = config(system="retail")
+        self.assertEqual(sim.device, "tvos-retail")
+        os.makedirs(os.path.join(sim.data, "runtimes", "retail", "AppleTV14-1_27.3.1_24K330", "root"))
+        self.assertFalse(device.ready(sim))  # still being unpacked
+        os.rmdir(os.path.join(sim.data, "runtimes", "retail", "AppleTV14-1_27.3.1_24K330", "root"))
+        tools = make_parts(sim)
+
+        def picture():
+            while not os.path.isdir(sim.device_dir):
+                time.sleep(0.02)
+            time.sleep(1)
+            write_ring(sim.ring_path)
+        threading.Thread(target=picture, daemon=True).start()
+        self.assertIsNone(self.job(sim, install=True).error)
+        self.assertTrue(device.ready(sim))
+        self.assertEqual(calls(sim)[:2], [["firmware", "fetch", "AppleTV14,1"], ["device", "create", "--retail", "--model",
+                                          "Apple TV 4K (3rd generation)", "tvos-retail"]])
+        upper = os.path.join(sim.device_dir, "volume", "upper")
+        driver = os.path.join(upper, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver")
+
+        def read(path):
+            with open(path) as f:
+                return f.read()
+        self.assertEqual(read(os.path.join(tools, "ikernel")), "ours")
+        self.assertEqual(read(os.path.join(upper, "usr/libexec/idroid-daemon")), "daemon")
+        self.assertEqual(read(os.path.join(driver, "iDroidAudio")), "tv-sound")
+        self.assertIn("AppleTVOS", read(os.path.join(driver, "Info.plist")))
+        # a newer image brings newer parts; nothing changes while the Apple TV is on
+        with open(os.path.join(guest.PARTS, "iDroidAudio.driver", "iDroidAudio"), "w") as f:
+            f.write("sound 2")
+        device.Job._retail_setup(type("J", (), {"sim": sim})())
+        self.assertEqual(read(os.path.join(driver, "iDroidAudio")), "tv-sound 2")
+        self.assertEqual(sim.env()["IDROID_AIRPLAY_LAN"], common.AIRPLAY_PORTS)
+        self.assertNotIn("IDROID_AIRPLAY_LAN", config(system="retail", airplay="false").env())
+        self.assertNotIn("IDROID_AIRPLAY_LAN", config().env())
+
+    def test_language_of_the_real_firmware(self):
+        sim = config(system="retail")
+        make_parts(sim)
+        root = os.path.join(sim.data, "runtimes", "retail", "AppleTV14-1_27.3.1_24K330", "root")
+        prefs = "private/var/mobile/Library/Preferences"
+        os.makedirs(os.path.join(root, prefs))
+        with open(os.path.join(root, prefs, ".GlobalPreferences.plist"), "wb") as f:
+            plistlib.dump({"Kept": 1}, f)
+        os.makedirs(sim.device_dir)
+        os.environ["LANG"] = "ru_RU.UTF-8"
+        self.addCleanup(os.environ.__setitem__, "LANG", "C")
+        device.Job._retail_setup(type("J", (), {"sim": sim})())
+        with open(os.path.join(sim.device_dir, "volume", "upper", prefs, ".GlobalPreferences.plist"), "rb") as f:
+            self.assertEqual(plistlib.load(f), {"Kept": 1, "AppleLocale": "ru_RU", "AppleLanguages": ["ru", "en"]})
+
+    def test_firewall_opens_the_same_ports(self):
+        with open(os.path.join(LIB, "..", "tvos-firewall")) as f:
+            self.assertEqual(f.read().count(common.AIRPLAY_PORTS.replace("-", ":")), 2)
+
     def test_first_start(self):
         device.NEED["simulator"], need = 1, device.NEED["simulator"]
         self.addCleanup(device.NEED.__setitem__, "simulator", need)
@@ -277,7 +416,7 @@ class ScreenTests(unittest.TestCase):
         app.pad_button(pad, combo, "start", True)
         self.assertTrue(app.menu)
         self.assertEqual(dev.expect(2), ["button select down", "button select up"])  # released for the menu
-        app.focus = 1
+        app.focus = 1  # the gamepad row
         app.activate()
         self.assertEqual(pad.mode, "game")
         self.assertEqual(common.load_config()["gamepad"], "game")
@@ -285,6 +424,29 @@ class ScreenTests(unittest.TestCase):
         app.pad_button(pad, combo, "b", True)
         self.assertFalse(app.menu)
         self.assertEqual(len(dev.lines), 2)  # the menu's own buttons never reach tvOS
+
+    def test_switch_between_systems(self):
+        sim = config(system="retail")
+        for name in ("tvos", "tvos-retail"):
+            os.makedirs(sim.dir_of(name))
+        os.makedirs(os.path.join(sim.data, "runtimes", "tvos-27.3-24K310-arm64", "RuntimeRoot"))
+        with open(os.path.join(sim.dir_of("tvos"), "model"), "w") as f:
+            f.write("Apple TV 4K (3rd generation) (at 1080p)")
+        app = self.app(sim)
+        self.assertEqual(app.view, "welcome")  # the firmware is not there yet
+        self.assertIn("настоящая прошивка", [r[1] for r in app.items()])
+        self.save(app, "welcome-retail")
+        app.view, app.menu = "tv", True
+        self.assertNotIn("Геймпад", [r[0] for r in app.items()])
+        self.save(app, "menu-retail")
+        app.focus = [r[0] for r in app.items()].index("Система")
+        app.activate()
+        self.assertEqual((app.sim.device, app.view), ("tvos", "work"))
+        time.sleep(1)
+        self.assertEqual(calls(sim)[:2], [["stop", "tvos-retail"], ["start", "tvos"]])  # one at a time
+        app.view = "tv"
+        app.switch_system()
+        self.assertEqual((app.sim.device, app.view, app.pad_mode), ("tvos-retail", "welcome", "remote"))
 
     def test_error(self):
         app = self.app(config())
@@ -342,6 +504,24 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/api/remove", {"id": "org.test"})[0].status, 200)
         self.assertEqual(json.loads(self.ask("GET", "/api/apps")[1]), [])
         self.assertEqual([x for x in os.listdir(self.sim.data) if x.startswith("upload-")], [])
+
+    def test_apps_on_the_real_firmware(self):
+        common.save_setting("system", "retail")  # chosen in the menu while the panel runs
+        r, data = self.ask("GET", "/api/apps")
+        self.assertEqual((r.status, json.loads(data)["error"]), (502, "tvOS не запущена или ещё загружается"))
+        daemon = FakeDaemon(common.Sim())
+        self.addCleanup(daemon.server_close)
+        self.addCleanup(daemon.shutdown)
+        r, data = self.ask("POST", "/api/install?name=a.ipa", b"bad ipa")
+        self.assertEqual(r.status, 502)
+        self.assertIn("расшифрованный", json.loads(data)["error"])
+        self.assertEqual(self.ask("POST", "/api/install?name=a.ipa", b"good ipa")[0].status, 200)
+        self.assertEqual(json.loads(self.ask("GET", "/api/apps")[1]), [{"id": "org.test", "name": "Тест", "version": "1.0"}])
+        self.assertEqual(self.ask("POST", "/api/launch", {"id": "org.test"})[0].status, 200)
+        self.assertEqual(daemon.calls[-1], ("apps.launch", {"bundle_id": "org.test"}))
+        self.assertEqual(self.ask("POST", "/api/remove", {"id": "org.test"})[0].status, 200)
+        self.assertEqual(daemon.calls[-1], ("apps.uninstall", {"bundle_id": "org.test", "force": True}))
+        self.assertEqual(json.loads(self.ask("GET", "/api/apps")[1]), [])
 
     def test_remote_and_screen(self):
         self.assertEqual(self.ask("POST", "/api/key", {"key": "home"})[0].status, 502)  # tvOS is off
