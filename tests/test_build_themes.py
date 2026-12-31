@@ -116,6 +116,54 @@ class BuildThemes(unittest.TestCase):
             f.write("15/1\n")
         self.assertIn("fps=15,", self.encode_vf())
 
+    def draw_themes(self):
+        """ffmpeg that counts the bytes of the drawn frames it is given."""
+        with open(bt.FFMPEG, "w") as f:
+            f.write('#!/bin/sh\nfor a; do last=$a; done\ncase "$*" in *pipe:0*) wc -c > "$last"; echo "$@" > "$last.args";;'
+                    ' *) echo still > "$last";; esac\n')
+        with open(bt.FFPROBE, "w") as f:
+            f.write('#!/bin/sh\ncase "$*" in *duration*) echo 1.05;; *) echo 24/1;; esac\n')
+        with open(os.path.join(self.base, "themes.ini"), "a") as f:
+            f.write("\n[scene]\ndraw = village\n\n[over]\nsource = https://example.invalid/good.mp4\nsha256 = %s\n"
+                    "decor = pixel snow garland fireworks\n" % hashlib.sha256(GOOD).hexdigest())
+
+    def test_draws_new_year_themes(self):
+        self.draw_themes()
+        bt.newyear().SECONDS, seconds = 1, bt.newyear().SECONDS
+        self.addCleanup(setattr, bt.newyear(), "SECONDS", seconds)
+        self.assertEqual(bt.build(self.base, only={"scene", "over"}, opener=self.opener), (["scene", "over"], []))
+        self.assertEqual(self.fetched, ["https://example.invalid/good.mp4"])  # a scene has no source
+        for tid, size in (("scene", 480 * 270 * 3 * 24), ("over", 480 * 270 * 4 * 25)):
+            with open(os.path.join(self.base, tid, "bg.mp4")) as f:
+                self.assertEqual(int(f.read()), size, tid)
+        self.fetched.clear()
+        bt.build(self.base, only={"scene", "over"}, opener=self.opener)
+        self.assertEqual(self.fetched, [])  # already built
+
+    def test_drawing_has_no_seam(self):
+        ny = bt.newyear()
+        n = ny.SECONDS * ny.FPS
+        for name, scene in ny.SCENES.items():
+            sc, surf, shots = scene(ny.SECONDS), ny.pygame.Surface((ny.W, ny.H), 0, 32), {}
+            for i in (n - 2, n - 1, 0, 1, 2):
+                sc.draw(surf, i / n)
+                shots[i] = ny.pygame.image.tobytes(surf, "RGB")
+
+            def step(a, b):
+                return sum(abs(x - y) for x, y in zip(shots[a], shots[b]))
+            usual = max(step(n - 2, n - 1), step(0, 1), step(1, 2))
+            self.assertGreater(usual, 0, name)
+            self.assertLess(step(n - 1, 0), usual * 1.5, name)  # the video starts again without a jump
+
+    def test_shipped_decor_is_known(self):
+        cat = bt.configparser.ConfigParser(interpolation=None)
+        cat.read(os.path.join(os.path.dirname(HERE), "rootfs/usr/share/artemevos/greeter/themes/themes.ini"), encoding="utf-8")
+        for tid in cat.sections():
+            if cat[tid].get("draw"):
+                self.assertIn(cat[tid]["draw"], bt.newyear().SCENES)
+            for w in cat[tid].get("decor", "").split():
+                self.assertRegex(w, r"^(pixel|snow|garland|fireworks|window=\d+:\d+:\d+:\d+)$", tid)
+
     def test_only_selected(self):
         built, failed = bt.build(self.base, only={"good"}, opener=self.opener)
         self.assertEqual((built, failed), (["good"], []))

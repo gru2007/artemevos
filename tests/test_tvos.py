@@ -397,6 +397,21 @@ class ScreenTests(unittest.TestCase):
         app.activate()
         self.assertTrue(app.exit)
 
+    def test_overwritten_frame_is_not_shown(self):
+        sim = config()
+        app = self.app(sim)
+        write_ring(sim.ring_path, seq=3)
+        app.ring.intact = lambda: False  # tvOS drew into it while it was copied
+        shown = []
+        for _ in range(4):
+            app.ring.checked = 0
+            shown.append(app.update_screen())
+        self.assertEqual(shown, [False, False, False, True])  # a slow computer still gets a picture
+        app.ring.intact = lambda: True
+        app.ring.checked = app.ring.seq = 0
+        self.assertTrue(app.update_screen())
+        self.assertEqual(app.torn, 0)
+
     def test_picture_menu_and_input(self):
         sim = config()
         app = self.app(sim)

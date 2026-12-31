@@ -229,6 +229,7 @@ class App:
         self.hid = common.Hid(self.sim.hid_path)
         self.ring = common.Ring(self.sim.ring_path)
         self.screen_tex = None      # tvOS picture
+        self.torn = 0               # frames in a row that were overwritten while they were copied
         self.screen_rect = None
         self.ui_tex = None          # our own screens and the menu
         self.ui_key = None
@@ -572,6 +573,9 @@ class App:
         self.screen_tex.update(pygame.image.frombuffer(pixels, (w, h), "BGRA"))
         if not self.ring.intact():
             self.ring.seq = 0  # overwritten while it was copied: take the next one
+            self.torn += 1
+            return self.torn > 3  # a computer too slow for whole frames still gets a picture
+        self.torn = 0
         return True
 
     def state_key(self):

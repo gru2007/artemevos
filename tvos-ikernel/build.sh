@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build x86Sim's ikernel (GPL-3.0-or-later) with airplay-lan.patch: the program that runs Apple's
 # tvOS firmware, changed so that the Apple TV's own AirPlay receiver can be reached from the home
-# network. Sources are pinned in manifest to the commits of the x86Sim release in the image.
+# network, and with cpu-features.patch: apps are told only of the processor instructions that it has.
+# Sources are pinned in manifest to the commits of the x86Sim release in the image.
 #   build.sh OUT [WORK]   needs git, clang, lld, llvm, cmake, ninja, boost
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,7 +20,7 @@ fetch() { # dir repo commit
 fetch idroid iDroid "$IKERNEL_COMMIT"
 fetch dynarmic dynarmic "$DYNARMIC_COMMIT"
 git -C "$work/dynarmic" submodule --quiet update --init --recursive --depth=1
-git -C "$work/idroid" apply "$here/airplay-lan.patch"
+git -C "$work/idroid" apply "$here/airplay-lan.patch" "$here/cpu-features.patch"
 
 cmake -S "$work/idroid" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
 	-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \

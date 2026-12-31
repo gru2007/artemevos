@@ -3,6 +3,8 @@
 
 For every theme: download `source`, check `sha256`, re-encode to at most 1920x1080 and 24 fps,
 never more than the source (the picker decodes in software) and write <id>/bg.mp4 and <id>/still.jpg next to themes.ini.
+The New Year themes are drawn here too (newyear.py): `draw` is a whole scene without a source,
+`decor` puts snow, lights and fireworks over the source.
 A theme that fails is skipped with a warning; the picker only offers themes that were built.
 
     build-themes [--dir /usr/share/artemevos/greeter/themes] [ID ...]
@@ -16,6 +18,7 @@ import sys
 import tempfile
 import urllib.request
 
+HERE = os.path.dirname(os.path.realpath(__file__))
 DEFAULT_DIR = "/usr/share/artemevos/greeter/themes"
 FFMPEG = os.environ.get("ARTEMEVOS_FFMPEG", "ffmpeg")
 FFPROBE = os.environ.get("ARTEMEVOS_FFPROBE", "ffprobe")
@@ -55,19 +58,64 @@ def source_fps(path):
         return None
 
 
-def encode(src, out_dir):
+def source_seconds(path):
+    out = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                         capture_output=True, text=True, stdin=subprocess.DEVNULL, check=True).stdout
+    return float(out.strip())
+
+
+def newyear():
+    sys.dont_write_bytecode = True
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import newyear as module
+    return module
+
+
+def drawn(kind, words, count, fps, args):
+    """Run ffmpeg with the frames drawn by newyear.py as its first input."""
+    frames = newyear().frames(kind, words, count, fps)
+    size, fmt, data = next(frames)
+    proc = subprocess.Popen([FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
+                             "-pix_fmt", fmt, "-s", "%dx%d" % size, "-r", "%g" % fps, "-i", "pipe:0"] + args,
+                            stdin=subprocess.PIPE)
+    try:
+        proc.stdin.write(data)
+        for _, _, data in frames:
+            proc.stdin.write(data)
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass  # ffmpeg said why
+    if proc.wait():
+        raise IOError("ffmpeg failed (%d)" % proc.returncode)
+
+
+def encode(src, out_dir, draw="", decor=""):
     tmp = os.path.join(out_dir, "bg.tmp.mp4")
-    fps = source_fps(src)
-    fps = MAX_FPS if not fps or fps > MAX_FPS else fps  # never raise it: 15 fps stays 15 fps
-    ffmpeg("-i", src, "-an", "-vf", "scale=w='min(1920,iw)':h=-2:flags=area,fps=%g,format=yuv420p" % fps,
-           "-c:v", "libx264", "-preset", "slow", "-crf", "22", "-movflags", "+faststart", tmp)
+    x264 = ["-c:v", "libx264", "-preset", "slow", "-crf", "22", "-movflags", "+faststart", tmp]
+    if draw:
+        module = newyear()
+        drawn("draw", draw, module.FPS * module.SECONDS, module.FPS,
+              ["-an", "-vf", "scale=1920:1080:flags=neighbor,format=yuv420p"] + x264)
+    else:
+        fps = source_fps(src)
+        fps = MAX_FPS if not fps or fps > MAX_FPS else fps  # never raise it: 15 fps stays 15 fps
+        vf = "scale=w='min(1920,iw)':h=-2:flags=area,fps=%g" % fps
+        if decor:
+            count = max(1, int(source_seconds(src) * fps))  # the snow repeats together with the picture
+            drawn("decor", decor, count, fps,
+                  ["-i", src, "-an", "-filter_complex",
+                   "[1:v]scale=1920:1080:force_original_aspect_ratio=increase:flags=area,crop=1920:1080,fps=%g[p];"
+                   "[0:v]scale=1920:1080:flags=neighbor[d];[p][d]overlay=shortest=1,format=yuv420p" % fps] + x264)
+        else:
+            ffmpeg("-i", src, "-an", "-vf", vf + ",format=yuv420p", *x264)
     os.replace(tmp, os.path.join(out_dir, "bg.mp4"))
     ffmpeg("-i", os.path.join(out_dir, "bg.mp4"), "-frames:v", "1", "-q:v", "3", os.path.join(out_dir, "still.jpg"))
 
 
 def build(base, only=(), opener=urllib.request.urlopen):
     cat = configparser.ConfigParser(interpolation=None)
-    cat.read(os.path.join(base, "themes.ini"))
+    cat.read(os.path.join(base, "themes.ini"), encoding="utf-8")
     built, failed = [], []
     for tid in cat.sections():
         if only and tid not in only:
@@ -76,9 +124,14 @@ def build(base, only=(), opener=urllib.request.urlopen):
         out = os.path.join(base, tid)
         stamp = os.path.join(out, ".source-sha256")
         sha = sec.get("sha256", "").strip()
+        draw, decor = sec.get("draw", "").strip(), sec.get("decor", "").strip()
+        done = sha
+        if draw or decor:  # built again when the drawing changes
+            with open(os.path.join(HERE, "newyear.py"), "rb") as f:
+                done = hashlib.sha256((sha + draw + decor).encode() + f.read()).hexdigest()
         try:
             with open(stamp) as f:
-                if sha and f.read().strip() == sha and os.path.exists(os.path.join(out, "bg.mp4")):
+                if done and f.read().strip() == done and os.path.exists(os.path.join(out, "bg.mp4")):
                     built.append(tid)
                     continue
         except OSError:
@@ -87,10 +140,11 @@ def build(base, only=(), opener=urllib.request.urlopen):
         tmpdir = tempfile.mkdtemp(prefix="artemevos-theme-")
         try:
             src = os.path.join(tmpdir, "source")
-            download(sec["source"], src, sha, opener)
-            encode(src, out)
+            if not draw:
+                download(sec["source"], src, sha, opener)
+            encode(src, out, draw, decor)
             with open(stamp, "w") as f:
-                f.write(sha + "\n")
+                f.write(done + "\n")
             built.append(tid)
             print("theme %s: %d KiB" % (tid, os.path.getsize(os.path.join(out, "bg.mp4")) // 1024))
         except Exception as e:  # noqa: BLE001 - one broken theme must not stop the others

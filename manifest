@@ -2,7 +2,7 @@
 # artemevOS image manifest — sourced by build-image.sh and the CI workflow.
 # Everything that defines *what* goes into the image lives here.
 
-export VERSION="4"
+export VERSION="5"
 export SYSTEM_DESC="artemevOS"
 export SYSTEM_NAME="artemevos"
 export USERNAME="ruslan"
@@ -303,7 +303,7 @@ export USER_SERVICES="\
 export X86SIM_VERSION="0.23.0"
 export X86SIM_URL="https://github.com/x86sim/x86sim/releases/download/v${X86SIM_VERSION}/x86sim-${X86SIM_VERSION}-x86_64.AppImage"
 export X86SIM_SHA256="dc730a082366cd5635f790762488affe5aab504658378d34ac37ac74b9528466"
-# Sources of that x86Sim release's ikernel (GPL-3.0), built with tvos-ikernel/airplay-lan.patch.
+# Sources of that x86Sim release's ikernel (GPL-3.0), built with the patches in tvos-ikernel/.
 # With a new X86SIM_VERSION take the commits of external/idroid and external/dynarmic at its tag, never
 # newer ones: with later dynarmic commits Control Center and Music crashed.
 #   gh api "repos/x86sim/x86sim/contents/external?ref=vVERSION" --jq '.[]|.name+" "+.sha'

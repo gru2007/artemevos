@@ -34,6 +34,7 @@ STATE_DIR = os.environ.get("ARTEMEVOS_STATE_DIR", "/var/lib/artemevos/greeter")
 CONFIG_FILE = os.environ.get("ARTEMEVOS_GREETER_CONF", "/etc/artemevos/greeter.conf")
 # Wallpaper themes: themes.ini (catalog) + <id>/bg.mp4, <id>/still.jpg made at image build time
 THEMES_DIR = os.environ.get("ARTEMEVOS_GREETER_THEMES", "/usr/share/artemevos/greeter/themes")
+CHANGE_SECONDS = 90  # the New Year themes change by themselves while the picker is open
 SESSION_WRAPPER = "/usr/lib/artemevos/session"
 
 SESSIONS = [
@@ -101,7 +102,8 @@ def load_config():
         "show_boot_entries": "true",
         # look: "cards" (centered cards) or "side" (left panel over a background, like sddm-astronaut)
         "layout": "cards",
-        "theme": "",               # a theme from THEMES_DIR/themes.ini, or "random"
+        "theme": "",               # a theme from THEMES_DIR/themes.ini, "newyear" or "random"
+        "newyear": "auto",         # auto: New Year themes from 15 December to 14 January; off
         "background": "",          # own video (mp4/webm/gif) or picture (png/jpg): overrides the theme
         "background_still": "",    # picture shown until the video starts / if ffmpeg is missing
         "title_font": "",          # font for the clock and logo (latin only is fine)
@@ -162,7 +164,7 @@ def load_themes(base=None):
     base = base or THEMES_DIR
     cat = configparser.ConfigParser(interpolation=None)
     try:
-        cat.read(os.path.join(base, "themes.ini"))
+        cat.read(os.path.join(base, "themes.ini"), encoding="utf-8")
     except configparser.Error:
         return []
     themes = []
@@ -179,8 +181,34 @@ def load_themes(base=None):
             alpha = None
         themes.append({"id": tid, "name": sec.get("name", tid).strip(), "video": video, "still": still,
                        "accent": sec.get("accent", "").strip(), "panel_color": sec.get("panel_color", "").strip(),
-                       "panel_alpha": alpha, "font": sec.get("font", "").strip()})
+                       "panel_alpha": alpha, "font": sec.get("font", "").strip(),
+                       "season": sec.get("season", "").strip()})
     return themes
+
+
+def new_year(now):
+    """The year that is met or was just met, from 15 December to 14 January (Old New Year); else None."""
+    if now.month == 12 and now.day >= 15:
+        return now.year + 1
+    if now.month == 1 and now.day <= 14:
+        return now.year
+    return None
+
+
+def new_year_line(now):
+    """The greeting on the picker during the season."""
+    year = new_year(now)
+    if year is None:
+        return ""
+    if now.year == year:
+        return "С Новым %d годом!" % year
+    left = datetime.datetime(year, 1, 1) - now
+    n = (datetime.date(year, 1, 1) - now.date()).days
+    if n > 1:
+        word = "день" if n % 10 == 1 and n != 11 else "дня" if n % 10 in (2, 3, 4) and n not in (12, 13, 14) else "дней"
+        return "До Нового года %d %s" % (n, word)
+    sec = int(math.ceil(left.total_seconds()))
+    return "До Нового года %d:%02d:%02d" % (sec // 3600, sec // 60 % 60, sec % 60)
 
 
 def touch_pair_request():
@@ -569,15 +597,27 @@ class Greeter:
         # with LB/RB and remembered, or `theme =` in the config)
         self.themes = []
         self.theme = None
+        self.season = None
+        self.deck = []
         own = cfg.get("background", "").strip() or cfg.get("background_still", "").strip()
         if not (own and os.path.exists(own)):
             self.themes = load_themes()
         if self.themes:
-            choice = read_text(os.path.join(STATE_DIR, "theme")) or cfg.get("theme", "").strip()
-            self.theme_choice = choice if choice == "random" else None
+            # New Year themes come by themselves for the holidays. What is picked in that time is kept
+            # apart, so the usual theme is back afterwards.
+            year = new_year(datetime.datetime.now())
+            auto = cfg.get("newyear", "auto").strip().lower() not in ("off", "false", "no", "0")
+            self.season = year if auto and self.group("newyear") else None
+            if self.season:
+                self.theme_file = os.path.join(STATE_DIR, "theme-newyear-%d" % self.season)
+                choice = read_text(self.theme_file) or "newyear"
+            else:
+                self.theme_file = os.path.join(STATE_DIR, "theme")
+                choice = read_text(self.theme_file) or cfg.get("theme", "").strip()
+            self.theme_choice = choice if self.group(choice) else None
             theme = next((t for t in self.themes if t["id"] == choice), None)
             if theme is None:
-                theme = random.choice(self.themes) if choice == "random" else self.themes[0]
+                theme = self.deal(read_text(os.path.join(STATE_DIR, "last-theme"))) if self.theme_choice else self.themes[0]
             self.apply_theme(theme)
         else:
             self.theme_choice = None
@@ -657,6 +697,7 @@ class Greeter:
             self.video.stop()
             self.video = None
         self.theme = theme
+        self.change_at = time.time() + CHANGE_SECONDS
         self.accent = parse_color(theme["accent"], ACCENT)
         self.panel_color = parse_color(theme["panel_color"], CARD)
         self.panel_alpha = theme["panel_alpha"] if theme["panel_alpha"] is not None else self.default_panel_alpha
@@ -667,26 +708,47 @@ class Greeter:
             if b["id"] == "theme":
                 b["label"] = self.theme_label()
 
+    def group(self, choice):
+        """The themes that `choice` changes between: "newyear", or "random" (New Year ones in season only)."""
+        if choice == "newyear":
+            return [t for t in self.themes if t["season"] == "newyear"]
+        if choice == "random":
+            return [t for t in self.themes if self.season or not t["season"]] or self.themes
+        return []
+
+    def deal(self, last):
+        """The next theme of the group, shuffled: all of them come before one comes again."""
+        group = self.group(self.theme_choice)
+        self.deck = [t for t in self.deck if t in group]
+        if not self.deck:
+            self.deck = random.sample(group, len(group))
+            if len(group) > 1 and self.deck[-1]["id"] == last:
+                self.deck.insert(0, self.deck.pop())
+        theme = self.deck.pop()
+        write_text(os.path.join(STATE_DIR, "last-theme"), theme["id"])
+        return theme
+
     def theme_label(self):
+        if self.theme_choice == "newyear":
+            return "Тема: новогодние (%s)" % self.theme["name"]
         if self.theme_choice == "random":
             return "Тема: случайная (%s)" % self.theme["name"]
         return "Тема: " + self.theme["name"]
 
     def cycle_theme(self, step):
-        """LB/RB: the next theme. After the last one comes "random" (a new theme every time)."""
+        """LB/RB: the next theme. After the last one come "newyear" and "random", which change by themselves."""
         if len(self.themes) < 2:
             return
         self.autostart_deadline = None
-        ids = [t["id"] for t in self.themes] + ["random"]
-        cur = "random" if self.theme_choice == "random" else self.theme["id"]
-        nxt = ids[(ids.index(cur) + step) % len(ids)]
-        if nxt == "random":
-            self.theme_choice = "random"
-            theme = random.choice([t for t in self.themes if t is not self.theme])
+        ids = [t["id"] for t in self.themes] + (["newyear"] if self.group("newyear") else []) + ["random"]
+        nxt = ids[(ids.index(self.theme_choice or self.theme["id"]) + step) % len(ids)]
+        if self.group(nxt):
+            self.theme_choice, self.deck = nxt, []
+            theme = self.deal(self.theme["id"])
         else:
             self.theme_choice = None
             theme = self.themes[ids.index(nxt)]
-        write_text(os.path.join(STATE_DIR, "theme"), nxt)
+        write_text(self.theme_file, nxt)
         self.apply_theme(theme)
         self.notify(self.theme_label(), 3, self.accent)
 
@@ -927,6 +989,8 @@ class Greeter:
             self.bt_poll = now
         if self.autostart_deadline and now >= self.autostart_deadline:
             return self.launch(SESSIONS[self.focus]["id"])
+        if self.theme_choice == "newyear" and now >= self.change_at and not self.launching:
+            self.apply_theme(self.deal(self.theme["id"]))
         return False
 
     # ---- drawing -------------------------------------------------------
@@ -1168,6 +1232,9 @@ class Greeter:
             elif self.autostart_deadline:
                 left = max(0, int(math.ceil(self.autostart_deadline - time.time())))
                 msg = ("Автозапуск через %d с — любая кнопка отменит" % left, self.accent)
+            elif self.season:
+                line = new_year_line(datetime.datetime.now())
+                msg = (line, FG) if line else None
             if msg:
                 lines = wrap(self.f_small, msg[0], pw - 2 * pad)
                 for i, l in enumerate(reversed(lines)):

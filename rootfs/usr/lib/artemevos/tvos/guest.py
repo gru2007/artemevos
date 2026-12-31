@@ -3,7 +3,7 @@
 x86Sim starts the Apple TV firmware without iDroid's guest parts (it adds them on an iPhone only).
 The image carries them (manifest: IDROID_*), and they go into the device's own layer while it is off:
 idroid-daemon installs and starts apps, answers DNS; iDroidAudio.driver is the sound output.
-ikernel, the program that runs the firmware, is x86Sim's with tvos-ikernel/airplay-lan.patch.
+ikernel, the program that runs the firmware, is x86Sim's with the patches in tvos-ikernel/.
 """
 import filecmp
 import glob

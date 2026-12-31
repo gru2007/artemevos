@@ -115,7 +115,7 @@ rootfs/                  файлы поверх системы
   usr/lib/frzr.d/          параметры ядра, миграции (пункт «previous» в меню загрузки)
   usr/lib/systemd/system/  службы artemevOS
 docs/                    эта документация (в системе — /usr/share/artemevos/docs)
-tvos-ikernel/            сборка ikernel для режима tvOS с правкой для AirPlay
+tvos-ikernel/            сборка ikernel для режима tvOS с правками (AirPlay, возможности процессора)
 tests/                   тесты экрана выбора, btpair, EAC, Fortnite и tvOS
 ```
 

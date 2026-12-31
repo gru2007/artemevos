@@ -35,7 +35,7 @@ Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
   **"Fortnite setup"** app checks every EAC requirement, writes the Secure Boot keys (yours,
   Microsoft's so Windows keeps booting, and the CachyOS EAC CA) and installs the official Epic
   Games Launcher with a Steam shortcut for game mode. → [docs/fortnite.md](docs/fortnite.md) (RU)
-- **Mode picker** (greetd + a custom pygame greeter) with ten animated wallpaper themes —
+- **Mode picker** (greetd + a custom pygame greeter) with ten animated wallpaper themes and eight New Year ones that come by themselves for the holidays —
   anime and pixel art, each with its own colours; LB / RB switch them. Works with a gamepad,
   keyboard or mouse and remembers the last mode. Reboot, power off and **"Windows"** buttons — the last one reboots straight
   into another OS via EFI `BootNext`, skipping the boot menu.

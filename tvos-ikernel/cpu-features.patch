@@ -1,0 +1,13 @@
+--- a/kernel/arch.h
++++ b/kernel/arch.h
+@@ -132,7 +132,9 @@
+          HWCAP_SHA3 | HWCAP_SHA512 | HWCAP_ASIMDDP | HWCAP_ASIMDFHM | HWCAP_FLAGM | HWCAP_PACA |
+          HWCAP_PACG | HWCAP_CPUID;
+ }
+-inline unsigned long hwcap2() { return HWCAP2_DCPODP | HWCAP2_FLAGM2 | HWCAP2_FRINT | HWCAP2_I8MM | HWCAP2_BF16; }
++// Not I8MM and BF16: the translator has none of their instructions (USMMLA, USDOT, BFDOT, ...), and a video
++// decoder that is told of them (dav1d) ends on an illegal instruction.
++inline unsigned long hwcap2() { return HWCAP2_DCPODP | HWCAP2_FLAGM2 | HWCAP2_FRINT; }
+ #else
+ inline uint64_t cntfrq() {
+   uint64_t f;

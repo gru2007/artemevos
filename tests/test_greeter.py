@@ -14,6 +14,7 @@ import socket
 import struct
 import sys
 import tempfile
+import time
 import threading
 import unittest
 
@@ -377,7 +378,7 @@ class SideLayoutTests(unittest.TestCase):
         g.stop()
 
 
-def make_themes(ids=("kath", "rei", "sakura"), built=None):
+def make_themes(ids=("kath", "rei", "sakura"), built=None, season=()):
     """A themes dir like the image has: themes.ini + <id>/still.jpg (+ bg.mp4)."""
     base = tempfile.mkdtemp(prefix="themes-", dir=TMP)
     colors = {"kath": "#b4d8ff", "rei": "#b9c2ff", "sakura": "#ffb3c1", "ken": "#ff4d4d"}
@@ -385,7 +386,10 @@ def make_themes(ids=("kath", "rei", "sakura"), built=None):
         for tid in ids:
             f.write("[%s]\nname = %s\nsource = https://example.invalid/%s.mp4\naccent = %s\npanel_color = #101020\n\n"
                     % (tid, tid.title(), tid, colors.get(tid, "#ffffff")))
-    for i, tid in enumerate(ids):
+    with open(os.path.join(base, "themes.ini"), "a") as f:
+        for tid in season:
+            f.write("[%s]\nname = %s\nseason = newyear\naccent = #ffd98a\npanel_color = #131a44\n\n" % (tid, tid))
+    for i, tid in enumerate(tuple(ids) + tuple(season)):
         if built is not None and tid not in built:
             continue
         os.makedirs(os.path.join(base, tid))
@@ -400,7 +404,8 @@ class ThemeTests(unittest.TestCase):
     def setUp(self):
         pygame.display.init()
         self.old = greeter.THEMES_DIR
-        for f in ("theme", "last-session"):
+        os.makedirs(os.environ["ARTEMEVOS_STATE_DIR"], exist_ok=True)
+        for f in os.listdir(os.environ["ARTEMEVOS_STATE_DIR"]):
             p = os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], f)
             if os.path.exists(p):
                 os.unlink(p)
@@ -525,18 +530,91 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(g.panel_alpha, 150)
         g.stop()
 
+    # ---- New Year ----
+    def new_year(self, *when, **cfg):
+        """A picker that is opened at `when`, with three New Year themes installed."""
+        real = greeter.datetime.datetime
+
+        class Clock(real):
+            @classmethod
+            def now(cls, tz=None):
+                return real(*when)
+        greeter.datetime.datetime = Clock
+        self.addCleanup(setattr, greeter.datetime, "datetime", real)
+        g = make_greeter(layout="side", theme="kath", **cfg)
+        self.addCleanup(g.stop)
+        return g
+
+    def state(self, name):
+        return greeter.read_text(os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], name))
+
+    def test_new_year_season(self):
+        greeter.THEMES_DIR = make_themes(season=("ny-a", "ny-b", "ny-c"))
+        with open(os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], "theme"), "w") as f:
+            f.write("sakura")  # picked long ago
+        g = self.new_year(2026, 12, 31, 18, 5, 0)
+        self.assertEqual((g.theme_choice, g.theme["season"]), ("newyear", "newyear"))
+        self.assertTrue(g.theme_label().startswith("Тема: новогодние"))
+        g.draw()
+        pygame.image.save(g.screen, os.path.join(OUT, "newyear.png"))
+        # they change by themselves, and all of them come up
+        order = [g.theme["id"]]
+        for _ in range(5):
+            g.change_at = 0
+            self.assertFalse(g.tick())
+            order.append(g.theme["id"])
+        self.assertEqual(set(order[:3]), {"ny-a", "ny-b", "ny-c"})
+        self.assertTrue(all(a != b for a, b in zip(order, order[1:])), order)
+        self.assertGreater(g.change_at, time.time() + 60)
+        # what is picked in the holidays is kept for the holidays only
+        g.handle(key(pygame.K_PAGEDOWN))  # -> random
+        g.handle(key(pygame.K_PAGEDOWN))  # -> the first theme
+        self.assertEqual(g.theme["id"], "kath")
+        self.assertEqual((self.state("theme"), self.state("theme-newyear-2027")), ("sakura", "kath"))
+        self.assertEqual(self.new_year(2027, 1, 14, 23, 0, 0).theme["id"], "kath")
+        self.assertEqual(self.new_year(2027, 1, 15, 0, 0, 0).theme["id"], "sakura")
+        self.assertEqual(self.new_year(2027, 12, 20, 0, 0, 0).theme_choice, "newyear")
+
+    def test_new_year_off_and_out_of_season(self):
+        greeter.THEMES_DIR = make_themes(season=("ny-a", "ny-b"))
+        self.assertEqual(self.new_year(2026, 12, 31, newyear="off").theme["id"], "kath")
+        with open(os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], "theme"), "w") as f:
+            f.write("random")
+        for _ in range(8):
+            self.assertEqual(self.new_year(2026, 7, 1).theme["season"], "")
+        with open(os.path.join(os.environ["ARTEMEVOS_STATE_DIR"], "theme"), "w") as f:
+            f.write("newyear")  # by hand all year round
+        self.assertEqual(self.new_year(2026, 7, 1).theme["season"], "newyear")
+
+    def test_new_year_without_its_themes(self):
+        greeter.THEMES_DIR = make_themes()
+        self.assertEqual(self.new_year(2026, 12, 31).theme["id"], "kath")
+
+    def test_new_year_line(self):
+        dt = greeter.datetime.datetime
+        for when, line in (((2026, 12, 14, 23, 59), ""), ((2026, 12, 15), "До Нового года 17 дней"),
+                           ((2026, 12, 21, 12), "До Нового года 11 дней"), ((2026, 12, 29, 1), "До Нового года 3 дня"),
+                           ((2026, 12, 30, 23, 59), "До Нового года 2 дня"), ((2026, 12, 31), "До Нового года 24:00:00"),
+                           ((2026, 12, 31, 23, 59, 59), "До Нового года 0:00:01"), ((2027, 1, 1), "С Новым 2027 годом!"),
+                           ((2027, 1, 14, 23), "С Новым 2027 годом!"), ((2027, 1, 15), "")):
+            self.assertEqual(greeter.new_year_line(dt(*when)), line, when)
+
     def test_shipped_catalog(self):
         cat = greeter.configparser.ConfigParser(interpolation=None)
-        cat.read(os.path.join(ROOT, "rootfs/usr/share/artemevos/greeter/themes/themes.ini"))
-        self.assertGreaterEqual(len(cat.sections()), 8)
+        cat.read(os.path.join(ROOT, "rootfs/usr/share/artemevos/greeter/themes/themes.ini"), encoding="utf-8")
+        self.assertGreaterEqual(len([t for t in cat.sections() if cat[t].get("season") == "newyear"]), 8)
+        self.assertGreaterEqual(len([t for t in cat.sections() if not cat[t].get("season")]), 10)
         for tid in cat.sections():
             sec = cat[tid]
+            self.assertIsNotNone(greeter.parse_color(sec["accent"], None), tid)
+            self.assertIsNotNone(greeter.parse_color(sec["panel_color"], None), tid)
+            if sec.get("draw"):
+                self.assertNotIn("source", sec)
+                continue
             self.assertTrue(sec["source"].startswith("https://raw.githubusercontent.com/"), tid)
             commit = sec["source"].split("/")[5]
             self.assertRegex(commit, r"^[0-9a-f]{40}$", tid)  # pinned, not a branch
             self.assertRegex(sec["sha256"], r"^[0-9a-f]{64}$", tid)
-            self.assertIsNotNone(greeter.parse_color(sec["accent"], None), tid)
-            self.assertIsNotNone(greeter.parse_color(sec["panel_color"], None), tid)
 
 
 if __name__ == "__main__":
