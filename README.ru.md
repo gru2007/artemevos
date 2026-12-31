@@ -19,13 +19,24 @@
 
 ![Экран выбора режима](docs/screenshots/picker.jpg)
 
-| Геймпад подключён, кнопка «Windows» | Рабочий стол (GNOME) |
+С 15 декабря по 14 января экран сам становится новогодним, с отсчётом до праздника:
+
+![Новогодние темы](docs/screenshots/newyear.webp)
+
+| tvOS: настоящая прошивка Apple | Рабочий стол (GNOME) |
 |---|---|
-| ![Экран выбора с геймпадом](docs/screenshots/picker-gamepad.jpg) | ![GNOME](docs/screenshots/gnome.jpg) |
+| ![Домашний экран tvOS](docs/screenshots/tvos.jpg) | ![GNOME](docs/screenshots/gnome.jpg) |
 
-Нужен вид попроще — `layout = cards` в `/etc/artemevos/greeter.conf`:
+| Геймпад подключён, кнопка «Windows» | Вид попроще: `layout = cards` в `/etc/artemevos/greeter.conf` |
+|---|---|
+| ![Экран выбора с геймпадом](docs/screenshots/picker-gamepad.jpg) | ![Вид «карточки»](docs/screenshots/picker-cards.jpg) |
 
-![Вид «карточки»](docs/screenshots/picker-cards.jpg)
+<details>
+<summary>Все 18 тем</summary>
+
+![Все темы](docs/screenshots/themes.jpg)
+
+</details>
 
 ## Особенности
 
@@ -35,9 +46,13 @@
   проверяет все требования EAC, записывает ключи Secure Boot (ваши, Microsoft — Windows
   продолжит загружаться — и CachyOS EAC CA) и ставит официальный Epic Games Launcher с ярлыком
   в Steam для игрового режима. → [docs/fortnite.md](docs/fortnite.md)
-- **Экран выбора режима** (greetd + свой экран на pygame) с десятью анимированными темами —
-  аниме и пиксель-арт, у каждой свои цвета; переключаются LB / RB. Управление геймпадом,
-  клавиатурой или мышью, запоминает последний режим. Кнопки «Перезагрузка», «Выключение» и **«Windows»** —
+- **Настоящая tvOS** (экспериментально, с четвёртой версии). Обычная прошивка Apple TV работает через
+  x86Sim; она скачивается у Apple при первом входе в режим. Пульт — геймпад или телефон в домашней
+  сети, с телефона же ставятся расшифрованные `.ipa`, а AirPlay — родной приёмник самой tvOS. Вход в
+  Apple Account не работает: для него нужно настоящее устройство. → [docs/tvos.md](docs/tvos.md)
+- **Экран выбора режима** (greetd + свой экран на pygame) с 18 анимированными темами: аниме и
+  пиксель-арт, у каждой свои цвета, переключаются LB / RB. Восемь из них новогодние и в праздники
+  включаются сами. Управление геймпадом, клавиатурой или мышью, запоминает последний режим. Кнопки «Перезагрузка», «Выключение» и **«Windows»** —
   перезагрузка в другую ОС через EFI `BootNext`, без меню загрузчика.
 - **Bluetooth-геймпад на экране входа.** Пока экран выбора открыт, служба `artemevos-btpair`
   сама сопрягает, доверяет и подключает **только геймпады** (Xbox, DualShock/DualSense,
@@ -93,7 +108,8 @@
 | Поставить приложение | GNOME Software / `flatpak install`; dev-окружение и AUR надолго — в `distrobox` |
 | Проверить пакет «на живую» | `artemevos-unlock`, затем `sudo pacman -S` / `yay -S` (до следующего обновления) |
 | Выбор режима из GNOME | значок «Выбор режима» или `artemevos-session menu` |
-| Настроить экран выбора | `/etc/artemevos/greeter.conf` |
+| Настроить экран выбора | `/etc/artemevos/greeter.conf` (`newyear = off` — без праздничных тем) |
+| Управлять tvOS и приложениями | веб-панель (QR-код в меню режима tvOS) или `artemevos-tvos` |
 | Геймпад не виден в Android | `ds4fix` |
 
 ## Сборка
@@ -132,7 +148,8 @@ pkgs/             свои PKGBUILD: frzr, oras-bin, koala-clash-bin, hanabi
 aur-pkgs/         сборка пакетов из AUR (playit, mihomo, SteamTinkerLaunch, yay)
 rootfs/           файлы поверх системы (экран выбора, btpair, сессии, службы, настройки)
 docs/             документация
-tests/            тесты экрана выбора, btpair, EAC и Fortnite
+tvos-ikernel/     правки и сборка ikernel для режима tvOS
+tests/            тесты экрана выбора, тем, btpair, EAC, Fortnite и tvOS
 ```
 
 ## Благодарности
@@ -141,5 +158,8 @@ tests/            тесты экрана выбора, btpair, EAC и Fortnite
 [Vanilla OS](https://github.com/Vanilla-OS) (идеи настроек), [waydroid-atv](https://github.com/waydroid-atv),
 [sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (обои и шрифт экрана выбора, GPL-3.0),
 [qylock](https://github.com/Darkkal44/qylock) и [SilentSDDM](https://github.com/uiriansan/SilentSDDM)
-(обои экрана выбора, GPL-3.0). Обои принадлежат их авторам; они скачиваются при сборке образа и в
-репозитории не хранятся.
+(обои экрана выбора, GPL-3.0), [x86Sim](https://github.com/x86sim/x86sim) и
+[iDroid](https://github.com/tiann/iDroid) (режим tvOS). Обои принадлежат их авторам; они скачиваются
+при сборке образа и в репозитории не хранятся. Три новогодние сцены, снег, гирлянды и салют рисует
+[newyear.py](rootfs/usr/lib/artemevos/greeter/newyear.py). tvOS и Apple TV — товарные знаки Apple
+Inc.; проект с Apple не связан.

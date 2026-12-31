@@ -19,13 +19,24 @@ Pick one of four modes on the start screen with a gamepad — **no password**:
 
 ![Mode picker](docs/screenshots/picker.jpg)
 
-| Gamepad connected, "Windows" button | Desktop (GNOME) |
+From 15 December to 14 January the picker is in a New Year mood by itself, with a countdown:
+
+![New Year themes](docs/screenshots/newyear.webp)
+
+| tvOS: Apple's own firmware | Desktop (GNOME) |
 |---|---|
-| ![Mode picker with a gamepad](docs/screenshots/picker-gamepad.jpg) | ![GNOME](docs/screenshots/gnome.jpg) |
+| ![tvOS home screen](docs/screenshots/tvos.jpg) | ![GNOME](docs/screenshots/gnome.jpg) |
 
-Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
+| Gamepad connected, "Windows" button | A simpler look: `layout = cards` in `/etc/artemevos/greeter.conf` |
+|---|---|
+| ![Mode picker with a gamepad](docs/screenshots/picker-gamepad.jpg) | ![Cards layout](docs/screenshots/picker-cards.jpg) |
 
-![Cards layout](docs/screenshots/picker-cards.jpg)
+<details>
+<summary>All 18 themes</summary>
+
+![All themes](docs/screenshots/themes.jpg)
+
+</details>
 
 ## Features
 
@@ -35,10 +46,16 @@ Prefer a simpler look? Set `layout = cards` in `/etc/artemevos/greeter.conf`:
   **"Fortnite setup"** app checks every EAC requirement, writes the Secure Boot keys (yours,
   Microsoft's so Windows keeps booting, and the CachyOS EAC CA) and installs the official Epic
   Games Launcher with a Steam shortcut for game mode. → [docs/fortnite.md](docs/fortnite.md) (RU)
-- **Mode picker** (greetd + a custom pygame greeter) with ten animated wallpaper themes and eight New Year ones that come by themselves for the holidays —
-  anime and pixel art, each with its own colours; LB / RB switch them. Works with a gamepad,
-  keyboard or mouse and remembers the last mode. Reboot, power off and **"Windows"** buttons — the last one reboots straight
-  into another OS via EFI `BootNext`, skipping the boot menu.
+- **Real tvOS** (experimental, since version 4). Apple's retail Apple TV firmware runs through x86Sim;
+  it is downloaded from Apple the first time you open the mode. The gamepad is the remote, a phone on
+  the home network can be one too and installs decrypted `.ipa` apps, and AirPlay is tvOS's own
+  receiver. Signing in with an Apple Account does not work: it needs a real device.
+  → [docs/tvos.md](docs/tvos.md) (RU)
+- **Mode picker** (greetd + a custom pygame greeter) with 18 animated themes: anime and pixel art,
+  each with its own colours, LB / RB switch them. Eight of them are for the New Year and come by
+  themselves for the holidays. Works with a gamepad, keyboard or mouse and remembers the last mode.
+  Reboot, power off and **"Windows"** buttons — the last one reboots straight into another OS via
+  EFI `BootNext`, skipping the boot menu.
 - **Bluetooth gamepads on the login screen.** While the picker is open, `artemevos-btpair`
   pairs, trusts and connects **gamepads only** (Xbox, DualShock/DualSense, Switch Pro, 8BitDo…).
   Just put the pad into pairing mode.
@@ -92,7 +109,8 @@ GPU with CachyOS's signed EAC driver (not in the image yet).
 | Install an app | GNOME Software / `flatpak install`; long-lived dev tools and AUR → `distrobox` |
 | Try a package live | `artemevos-unlock`, then `sudo pacman -S` / `yay -S` (until the next update) |
 | Mode picker from GNOME | "Mode picker" icon or `artemevos-session menu` |
-| Configure the picker | `/etc/artemevos/greeter.conf` |
+| Configure the picker | `/etc/artemevos/greeter.conf` (`newyear = off` for no holiday themes) |
+| Manage tvOS and its apps | the web panel (QR code in the tvOS menu) or `artemevos-tvos` |
 | Pad not seen in Android | `ds4fix` |
 
 ## Building
@@ -129,7 +147,8 @@ pkgs/             own PKGBUILDs: frzr, oras-bin, koala-clash-bin, hanabi
 aur-pkgs/         AUR package builds (playit, mihomo, SteamTinkerLaunch, yay)
 rootfs/           files layered over the system (picker, btpair, sessions, services, settings)
 docs/             documentation (Russian)
-tests/            picker, btpair, EAC and Fortnite tests
+tvos-ikernel/     patches and build of ikernel for the tvOS mode
+tests/            picker, themes, btpair, EAC, Fortnite and tvOS tests
 ```
 
 ## Credits
@@ -138,5 +157,9 @@ tests/            picker, btpair, EAC and Fortnite tests
 [Vanilla OS](https://github.com/Vanilla-OS) (settings ideas), [waydroid-atv](https://github.com/waydroid-atv),
 [sddm-astronaut-theme](https://github.com/Keyitdev/sddm-astronaut-theme) (picker wallpaper and font, GPL-3.0),
 [qylock](https://github.com/Darkkal44/qylock) and [SilentSDDM](https://github.com/uiriansan/SilentSDDM)
-(picker wallpapers, GPL-3.0). The wallpapers belong to their artists; they are downloaded while the
-image is built, not stored in this repository.
+(picker wallpapers, GPL-3.0), [x86Sim](https://github.com/x86sim/x86sim) and
+[iDroid](https://github.com/tiann/iDroid) (tvOS mode). The wallpapers belong to their artists; they are
+downloaded while the image is built, not stored in this repository. Three New Year scenes, the snow,
+the lights and the fireworks are drawn by
+[newyear.py](rootfs/usr/lib/artemevos/greeter/newyear.py). tvOS and Apple TV are trademarks of Apple
+Inc.; this project is not affiliated with Apple.
